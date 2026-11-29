@@ -48,6 +48,24 @@ function unwrapArg(node: any): any {
   return current;
 }
 
+function resolveReference(node: any): any {
+  const expression = unwrapArg(node);
+
+  if (expression.getKind() !== SyntaxKind.Identifier) {
+    return expression;
+  }
+
+  const declaration = expression.getSymbol()?.getValueDeclaration();
+
+  if (!declaration || !declaration.getInitializer) {
+    return expression;
+  }
+
+  const initializer = declaration.getInitializer();
+
+  return initializer ? unwrapArg(initializer) : expression;
+}
+
 function extractSegments(
   args: any[],
   sf: any,
@@ -55,6 +73,26 @@ function extractSegments(
   warnings: string[],
 ): string[] | null {
   const segments: string[] = [];
+
+  // doc(ref) or doc(collection(...))
+  if (args.length === 1) {
+    const reference = resolveReference(args[0]);
+
+    if (
+      reference.getKind() !== SyntaxKind.CallExpression ||
+      !["collection", "doc"].includes(
+        reference.getExpression().getText().split(".").pop(),
+      )
+    ) {
+      warnings.push(
+        `${sf.getFilePath()}:${call.getStartLineNumber()} - ` +
+          `cannot resolve document reference "${args[0].getText()}"`,
+      );
+      return null;
+    }
+
+    return extractSegments(reference.getArguments(), sf, call, warnings);
+  }
 
   for (let i = 1; i < args.length; i++) {
     const arg = unwrapArg(args[i]);
@@ -65,7 +103,7 @@ function extractSegments(
       kind === SyntaxKind.NoSubstitutionTemplateLiteral
     ) {
       const literal = arg.getLiteralText();
-      // Path-style string like "Users/abc123" — hardcoded, can't parametrize
+
       if (literal.includes("/")) {
         warnings.push(
           `${sf.getFilePath()}:${call.getStartLineNumber()} - ` +
@@ -73,6 +111,7 @@ function extractSegments(
         );
         return null;
       }
+
       segments.push(literal);
       continue;
     }
@@ -217,7 +256,7 @@ export function discoverStructure(
       else collectionCallsFound++;
 
       const args = call.getArguments();
-      if (args.length < 2) continue;
+      if (args.length === 0) continue;
 
       const segments = extractSegments(args, sf, call, warnings);
       if (!segments || segments.length === 0) continue;
