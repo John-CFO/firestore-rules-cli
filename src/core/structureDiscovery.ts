@@ -18,6 +18,20 @@ export interface DiscoveryResult {
 // Param names that carry no information about the domain
 const PLACEHOLDER_PARAMS = new Set(["docId", "id", "param"]);
 
+const DYNAMIC_SEGMENT_RE = /^\{[A-Za-z_][A-Za-z0-9_]*\}$/;
+
+function isDynamicSegment(segment: string): boolean {
+  return DYNAMIC_SEGMENT_RE.test(segment);
+}
+
+function segmentKey(segment: string): string {
+  return isDynamicSegment(segment) ? "{}" : segment;
+}
+
+function pathKey(path: string[]): string {
+  return path.map(segmentKey).join("/");
+}
+
 // Unwrap `x as T`, `<T>x`, `x!`, `(x)`, `x satisfies T`
 function unwrapArg(node: any): any {
   const unwrapKinds = [
@@ -99,7 +113,7 @@ function mergePath(existing: string[], incoming: string[]): string[] {
   return merged;
 }
 
-function buildTree(
+export function buildTree(
   paths: string[][],
   warnings: string[],
 ): DiscoveredCollection[] {
@@ -121,20 +135,36 @@ function buildTree(
       const collectionName = segments[i];
       const paramName = segments[i + 1];
 
-      // Match on collection name only — params are local variable names
-      let node = siblings.find((n) => n.path.split("/")[0] === collectionName);
+      // Match collection and document segments
+      let node = siblings.find((n) => {
+        const parts = n.path.split("/");
+
+        return (
+          parts.length === 2 &&
+          segmentKey(parts[0]) === segmentKey(collectionName) &&
+          segmentKey(parts[1]) === segmentKey(paramName)
+        );
+      });
 
       if (!node) {
         node = { path: `${collectionName}/${paramName}`, children: [] };
         siblings.push(node);
       } else {
         // Prefer more descriptive param names over generic ones
-        const existingParam = node.path.split("/")[1].replace(/[{}]/g, "");
+        const existingParts = node.path.split("/");
+        const existingParam = existingParts[1].replace(/[{}]/g, "");
         const incomingParam = paramName.replace(/[{}]/g, "");
+
         const isGeneric = (p: string) =>
           ["uid", "id", "docId", "param"].includes(p);
-        if (isGeneric(existingParam) && !isGeneric(incomingParam)) {
-          node.path = `${collectionName}/${paramName}`;
+
+        if (
+          isDynamicSegment(existingParts[1]) &&
+          isDynamicSegment(paramName) &&
+          isGeneric(existingParam) &&
+          !isGeneric(incomingParam)
+        ) {
+          node.path = `${existingParts[0]}/${paramName}`;
         }
       }
 
@@ -201,10 +231,10 @@ export function discoverStructure(
     }
   }
 
-  // Dedupe by collection path (ignore param names), merge to prefer meaningful names
+  // Dedupe by normalized path, preserving static document IDs
   const unique = new Map<string, string[]>();
   for (const path of rawPaths) {
-    const key = path.filter((_, i) => i % 2 === 0).join("/");
+    const key = pathKey(path);
     const existing = unique.get(key);
     if (!existing) {
       unique.set(key, path);
