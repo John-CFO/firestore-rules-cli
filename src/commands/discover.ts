@@ -23,6 +23,8 @@ interface SchemaMapping {
 interface AssignmentReport {
   autoAssigned: Array<{ path: string; schema: string }>;
   needsManual: Array<{ path: string }>;
+  dynamicCollections: Array<{ path: string }>;
+  staticDocPaths: Array<{ path: string }>;
 }
 
 function loadMapping(): SchemaMapping {
@@ -55,45 +57,93 @@ function detectOwnerField(docVar: string): string {
   return docVar;
 }
 
+// helper-function detects placeholders like {uid} and {docId}
+function isDynamicPlaceholder(segment: string): boolean {
+  return /^\{[A-Za-z_][A-Za-z0-9_]*\}$/.test(segment);
+}
+
 function toConfigNode(
   node: any,
   isRoot: boolean,
   mapping: SchemaMapping,
   report: AssignmentReport,
+  inheritedDynamicContext = false,
+  parentPath: string[] = [],
 ): any {
-  const match = node.path.match(/^([A-Za-z][A-Za-z0-9_]*)\/\{(\w+)\}$/);
-  if (!match) {
+  const parts = node.path.split("/");
+
+  if (parts.length !== 2) {
     throw new Error(`Unexpected path format: ${node.path}`);
   }
-  const docVar = match[2];
-  const collectionName = match[1];
+
+  const collectionName = parts[0];
+  const docSegment = parts[1];
+
+  const hasDynamicCollection = isDynamicPlaceholder(collectionName);
+  const hasDynamicDoc = isDynamicPlaceholder(docSegment);
+  const hasStaticDoc = !hasDynamicDoc;
+  const docVar = hasDynamicDoc ? docSegment.slice(1, -1) : "";
+
+  const isDynamicContext = inheritedDynamicContext || hasDynamicCollection;
+
+  const fullPathSegments = [...parentPath, collectionName, docSegment];
+  const fullPath = fullPathSegments.join("/");
 
   const config: any = { path: node.path };
 
-  if (isRoot) {
+  if (isRoot && hasDynamicDoc) {
     config.ownerField = detectOwnerField(docVar);
   }
 
-  // Auto-assign from @Collection tag
-  const autoSchema = findSchemaForCollection(collectionName, mapping);
-  if (autoSchema) {
-    config.schema = autoSchema;
-    report.autoAssigned.push({ path: node.path, schema: autoSchema });
-  } else {
-    config.schema = "REPLACE_WITH_SCHEMA_NAME";
-    report.needsManual.push({ path: node.path });
+  if (hasDynamicCollection) {
+    report.dynamicCollections.push({ path: fullPath });
   }
 
-  config.allow = {
-    read: true,
-    create: false,
-    update: false,
-    delete: false,
-  };
+  if (hasStaticDoc) {
+    report.staticDocPaths.push({ path: fullPath });
+  }
+
+  if (!isDynamicContext) {
+    const autoSchema = findSchemaForCollection(collectionName, mapping);
+
+    if (autoSchema) {
+      config.schema = autoSchema;
+      report.autoAssigned.push({
+        path: fullPath,
+        schema: autoSchema,
+      });
+    } else {
+      config.schema = "REPLACE_WITH_SCHEMA_NAME";
+      report.needsManual.push({ path: fullPath });
+    }
+  }
+
+  config.allow =
+    isDynamicContext || hasStaticDoc
+      ? {
+          read: false,
+          list: false,
+          create: false,
+          update: false,
+          delete: false,
+        }
+      : {
+          read: true,
+          create: false,
+          update: false,
+          delete: false,
+        };
 
   if (node.children.length > 0) {
     config.subcollections = node.children.map((c: any) =>
-      toConfigNode(c, false, mapping, report),
+      toConfigNode(
+        c,
+        false,
+        mapping,
+        report,
+        isDynamicContext,
+        fullPathSegments,
+      ),
     );
   }
 
@@ -222,7 +272,12 @@ async function discoverCommand(opts: DiscoverOpts) {
   }
 
   const mapping = loadMapping();
-  const report: AssignmentReport = { autoAssigned: [], needsManual: [] };
+  const report: AssignmentReport = {
+    autoAssigned: [],
+    needsManual: [],
+    dynamicCollections: [],
+    staticDocPaths: [],
+  };
 
   const config = {
     collections: result.collections.map((node: unknown) =>
@@ -265,6 +320,32 @@ async function discoverCommand(opts: DiscoverOpts) {
       chalk.yellow(`${figures.warning} Still needs manual schema assignment:`),
     );
     for (const item of report.needsManual) {
+      console.log(chalk.yellow(`  ${item.path}`));
+    }
+  }
+
+  if (report.dynamicCollections.length > 0) {
+    console.log("");
+    console.log(
+      chalk.yellow(
+        `${figures.warning} Dynamic collection paths require manual security review (all access disabled):`,
+      ),
+    );
+
+    for (const item of report.dynamicCollections) {
+      console.log(chalk.yellow(`  ${item.path}`));
+    }
+  }
+
+  if (report.staticDocPaths.length > 0) {
+    console.log("");
+    console.log(
+      chalk.yellow(
+        `${figures.warning} Static document paths require manual security review:`,
+      ),
+    );
+
+    for (const item of report.staticDocPaths) {
       console.log(chalk.yellow(`  ${item.path}`));
     }
   }
