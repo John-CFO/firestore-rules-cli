@@ -71,7 +71,7 @@ describe("discoverStructure", () => {
 
     expect(result.collections).toEqual([
       {
-        path: "couples/couple-123",
+        path: "couples/{coupleId}",
         children: [
           {
             path: "categories/{docId}",
@@ -87,5 +87,41 @@ describe("discoverStructure", () => {
 
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0]).toContain("cannot resolve document reference");
+  });
+
+  it("ignores Firebase Admin SDK method calls", () => {
+    const result = discoverStructure("tests/fixtures/admin-sdk.ts");
+
+    expect(result.filesScanned).toBe(1);
+    expect(result.docCallsFound).toBe(0);
+    expect(result.collectionCallsFound).toBe(0);
+
+    expect(result.collections).toEqual([]);
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it("distinguishes Admin SDK method calls from modular SDK function calls", () => {
+    const result = discoverStructure("tests/fixtures/sdk-call-types.ts");
+
+    expect(result.filesScanned).toBe(1);
+
+    // Only modular SDK function calls are counted
+    expect(result.docCallsFound).toBe(1);
+    expect(result.collectionCallsFound).toBe(1);
+
+    expect(result.uniquePaths).toBe(2);
+
+    expect(result.collections).toEqual([
+      {
+        path: "clientUsers/client-user",
+        children: [],
+      },
+      {
+        path: "clientProjects/{docId}",
+        children: [],
+      },
+    ]);
+
+    expect(result.warnings).toHaveLength(0);
   });
 });

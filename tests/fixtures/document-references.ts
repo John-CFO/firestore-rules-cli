@@ -1,14 +1,19 @@
 export {};
 
 declare const db: any;
+declare const coupleId: string;
 declare const unknownRef: any;
 
 declare function doc(...args: any[]): any;
 declare function collection(...args: any[]): any;
 
-const categoriesRef = collection(db, "couples", "couple-123", "categories");
+function categoriesRef(coupleId: string) {
+  return collection(db, "couples", coupleId, "categories");
+}
 
-doc(categoriesRef);
+const ref = categoriesRef(coupleId);
+
+doc(ref);
 
 doc(collection(db, "users"));
 

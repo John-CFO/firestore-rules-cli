@@ -48,22 +48,73 @@ function unwrapArg(node: any): any {
   return current;
 }
 
-function resolveReference(node: any): any {
+function resolveReference(
+  node: any,
+  substitutions = new Map<string, any>(),
+  depth = 0,
+): { expression: any; substitutions: Map<string, any> } {
   const expression = unwrapArg(node);
 
-  if (expression.getKind() !== SyntaxKind.Identifier) {
-    return expression;
+  if (depth > 10) {
+    return { expression, substitutions };
   }
 
-  const declaration = expression.getSymbol()?.getValueDeclaration();
+  // Resolve variable references
+  if (expression.getKind() === SyntaxKind.Identifier) {
+    const declaration = expression.getSymbol()?.getValueDeclaration();
 
-  if (!declaration || !declaration.getInitializer) {
-    return expression;
+    if (declaration?.getInitializer) {
+      const initializer = declaration.getInitializer();
+
+      if (initializer) {
+        return resolveReference(initializer, substitutions, depth + 1);
+      }
+    }
+
+    return { expression, substitutions };
   }
 
-  const initializer = declaration.getInitializer();
+  // Resolve function calls through their return statement
+  if (expression.getKind() === SyntaxKind.CallExpression) {
+    const callee = expression.getExpression();
+    const declaration = callee.getSymbol()?.getValueDeclaration();
 
-  return initializer ? unwrapArg(initializer) : expression;
+    if (declaration?.getKind() !== SyntaxKind.FunctionDeclaration) {
+      return { expression, substitutions };
+    }
+
+    const body = declaration.getBody();
+    if (!body) return { expression, substitutions };
+
+    const returnStatements = body
+      .getStatements()
+      .filter(
+        (statement: any) => statement.getKind() === SyntaxKind.ReturnStatement,
+      );
+
+    if (returnStatements.length !== 1) {
+      return { expression, substitutions };
+    }
+
+    const returnExpression = returnStatements[0].getExpression();
+    if (!returnExpression) {
+      return { expression, substitutions };
+    }
+
+    const parameters = declaration.getParameters();
+    const argumentsList = expression.getArguments();
+    const resolvedSubstitutions = new Map(substitutions);
+
+    parameters.forEach((parameter: any, index: number) => {
+      if (argumentsList[index]) {
+        resolvedSubstitutions.set(parameter.getName(), argumentsList[index]);
+      }
+    });
+
+    return resolveReference(returnExpression, resolvedSubstitutions, depth + 1);
+  }
+
+  return { expression, substitutions };
 }
 
 function extractSegments(
@@ -71,12 +122,14 @@ function extractSegments(
   sf: any,
   call: any,
   warnings: string[],
+  substitutions = new Map<string, any>(),
 ): string[] | null {
   const segments: string[] = [];
 
   // doc(ref) or doc(collection(...))
   if (args.length === 1) {
-    const reference = resolveReference(args[0]);
+    const resolved = resolveReference(args[0]);
+    const reference = resolved.expression;
 
     if (
       reference.getKind() !== SyntaxKind.CallExpression ||
@@ -91,11 +144,24 @@ function extractSegments(
       return null;
     }
 
-    return extractSegments(reference.getArguments(), sf, call, warnings);
+    return extractSegments(
+      reference.getArguments(),
+      sf,
+      call,
+      warnings,
+      resolved.substitutions,
+    );
   }
 
   for (let i = 1; i < args.length; i++) {
-    const arg = unwrapArg(args[i]);
+    let arg = unwrapArg(args[i]);
+
+    if (
+      arg.getKind() === SyntaxKind.Identifier &&
+      substitutions.has(arg.getText())
+    ) {
+      arg = unwrapArg(substitutions.get(arg.getText()));
+    }
     const kind = arg.getKind();
 
     if (
@@ -248,8 +314,14 @@ export function discoverStructure(
     const calls = sf.getDescendantsOfKind(SyntaxKind.CallExpression);
 
     for (const call of calls) {
-      const callee = call.getExpression().getText();
-      const shortName = callee.includes(".") ? callee.split(".").pop() : callee;
+      const callee = call.getExpression();
+
+      // Only detect modular Firebase SDK function calls.
+      // Ignore method calls such as db.doc() and db.collection().
+      if (callee.getKind() !== SyntaxKind.Identifier) continue;
+
+      const shortName = callee.getText();
+
       if (shortName !== "doc" && shortName !== "collection") continue;
 
       if (shortName === "doc") docCallsFound++;
