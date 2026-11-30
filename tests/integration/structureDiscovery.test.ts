@@ -61,4 +61,31 @@ describe("discoverStructure", () => {
       result.warnings.some((warning) => warning.includes("path-style string")),
     ).toBe(true);
   });
+
+  it("resolves document references from variables and inline collections", () => {
+    const result = discoverStructure("tests/fixtures/document-references.ts");
+
+    expect(result.filesScanned).toBe(1);
+    expect(result.docCallsFound).toBe(3);
+    expect(result.collectionCallsFound).toBe(2);
+
+    expect(result.collections).toEqual([
+      {
+        path: "couples/couple-123",
+        children: [
+          {
+            path: "categories/{docId}",
+            children: [],
+          },
+        ],
+      },
+      {
+        path: "users/{docId}",
+        children: [],
+      },
+    ]);
+
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain("cannot resolve document reference");
+  });
 });
