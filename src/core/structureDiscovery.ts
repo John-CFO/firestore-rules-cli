@@ -16,7 +16,7 @@ export interface DiscoveryResult {
 }
 
 // Param names that carry no information about the domain
-const PLACEHOLDER_PARAMS = new Set(["docId", "id", "param"]);
+const PLACEHOLDER_PARAMS = new Set(["docId", "id", "param", "uid"]);
 
 const DYNAMIC_SEGMENT_RE = /^\{[A-Za-z_][A-Za-z0-9_]*\}$/;
 
@@ -260,14 +260,11 @@ export function buildTree(
         const existingParam = existingParts[1].replace(/[{}]/g, "");
         const incomingParam = paramName.replace(/[{}]/g, "");
 
-        const isGeneric = (p: string) =>
-          ["uid", "id", "docId", "param"].includes(p);
-
         if (
           isDynamicSegment(existingParts[1]) &&
           isDynamicSegment(paramName) &&
-          isGeneric(existingParam) &&
-          !isGeneric(incomingParam)
+          PLACEHOLDER_PARAMS.has(existingParam) &&
+          !PLACEHOLDER_PARAMS.has(incomingParam)
         ) {
           node.path = `${existingParts[0]}/${paramName}`;
         }

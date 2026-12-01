@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { buildTree } from "../../src/core/structureDiscovery";
 
 describe("buildTree", () => {
+  it("prefers descriptive parameter names over uid", () => {
+    const result = buildTree(
+      [
+        ["users", "{uid}"],
+        ["users", "{userId}"],
+      ],
+      [],
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].path).toBe("users/{userId}");
+  });
+
   it("keeps different static document IDs separate", () => {
     const result = buildTree(
       [

@@ -2,6 +2,26 @@ import { describe, expect, it } from "vitest";
 import { discoverStructure } from "../../src/core/structureDiscovery";
 
 describe("discoverStructure", () => {
+  it("prefers descriptive parameter names over uid in merged paths", () => {
+    const result = discoverStructure(
+      "tests/fixtures/dynamic-collection-segments.ts",
+    );
+
+    expect(result.filesScanned).toBe(1);
+    expect(result.docCallsFound).toBe(2);
+    expect(result.collectionCallsFound).toBe(0);
+    expect(result.uniquePaths).toBe(1);
+
+    expect(result.collections).toEqual([
+      {
+        path: "accounts/{userId}",
+        children: [],
+      },
+    ]);
+
+    expect(result.warnings).toHaveLength(0);
+  });
+
   it("discovers Firestore paths from TypeScript fixtures", () => {
     const result = discoverStructure("tests/fixtures/firestore-paths.ts");
 
