@@ -189,12 +189,19 @@ The command does **not** write to `rules.config.json` directly. It writes a `.su
 - `doc(db, "Posts", postId, "Comments", commentId)` → `Posts/{postId}/Comments/{commentId}`
 - `collection(db, "Posts", postId, "Comments")` → `Posts/{postId}/Comments`
 - Paths are merged by collection name: `Posts/{id}` and `Posts/{postId}` become one node, preferring the more descriptive parameter name.
+- Resolves document references passed to `doc(ref)`, including references created by `collection(...)`.
+- Supports simple reference factory functions with a single direct return statement. Function parameters are substituted with the corresponding call arguments.
+- Resolves variable references and nested reference factory calls within the supported resolution depth.
+- Ignores method calls such as `db.doc()` and `db.collection()`. Only identifier-based `doc()` and `collection()` calls are considered.
 
 **What it does not do:**
 
 - Does not assign schemas unless the schema carries an `@Collection` tag. Untagged collections get `"schema": "REPLACE_WITH_SCHEMA_NAME"` and are listed under _Still needs manual schema assignment_. See §4 _Marking a schema with `@AppSec` and `@Collection`_.
 - Does not set `allow` flags meaningfully. All default to `read: true`, rest `false`.
 - Does not resolve wrapper functions like `fetchPostsApi(userId)`. If the actual `doc()` call is inside the wrapper's implementation, the path is found when that file is scanned — but if the wrapper builds the path dynamically, it may be missed.
+- Does not perform general call-graph analysis or resolve arbitrary wrapper functions.
+- Reference factory resolution is limited to simple function declarations with a single direct return statement. Arrow functions, function expressions, methods, conditional return paths, and more complex control flow are not supported.
+- Does not resolve arbitrary dynamic paths or expressions that cannot be statically evaluated.
 
 **Schema report at the end of each run:**
 
@@ -723,13 +730,16 @@ Usually a pattern problem. Causes:
 
 ### `discover` finds fewer collections than expected
 
-`discover` only sees `doc()` / `collection()` calls with string-literal or simple-variable arguments. Causes for missing paths:
+`discover` statically analyzes `doc()` and `collection()` calls. It supports string-literal arguments, simple variable references, inline document references such as `doc(collection(...))`, and basic reference factory functions.
 
-- **Wrapper functions**: `fetchPosts(userId)` hides the actual `doc(db, "Users", uid, "Posts", postId)` in another file. The path is found when that file is scanned — but only if the wrapper file is within the pattern range.
-- **Template literals**: `doc(db, `Users/${uid}/Posts`)` is not resolvable. `discover` emits a warning and skips it. Refactor to multi-arg form (`doc(db, "Users", uid, "Posts")`) to fix.
-- **Dynamic paths from config**: `doc(db, getPath())` cannot be resolved at scan time.
+Some constructs cannot be resolved automatically:
 
-Check the warning list printed after `discover` for skipped arguments.
+- **Reference factories**: Only simple function declarations with exactly one direct `return` statement are supported. Arrow functions, function expressions, methods, multiple return statements, and conditional control flow are not resolved.
+- **Template literals**: Dynamic template expressions such as ``doc(db, `Users/${uid}/Posts`)`` cannot be resolved. `discover` emits a warning and skips the path. Use the multi-argument form instead: `doc(db, "Users", uid, "Posts")`.
+- **Dynamic expressions**: Expressions such as `doc(db, getPath())` or paths constructed through binary expressions cannot be resolved at scan time.
+- **Method calls**: Calls such as `db.doc()` and `db.collection()` are ignored. The scanner recognizes identifier-based `doc()` and `collection()` calls, not method calls.
+
+Check the warning list printed after `discover` for unresolved or skipped paths.
 
 ### `discover` scans way too many files
 
