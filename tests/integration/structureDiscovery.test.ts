@@ -184,4 +184,23 @@ describe("discoverStructure", () => {
     expect(collisions.some((w) => w.includes("orders"))).toBe(false);
     expect(collisions.some((w) => w.includes("reports"))).toBe(false);
   });
+
+  it("warns and skips paths with unsupported expression arguments", () => {
+    const result = discoverStructure(
+      "tests/fixtures/unsupported-expressions.ts",
+    );
+
+    expect(result.filesScanned).toBe(1);
+    expect(result.docCallsFound).toBe(3);
+    expect(result.collectionCallsFound).toBe(0);
+
+    // Every call was skipped: no partial paths, no merged nodes
+    expect(result.collections).toEqual([]);
+    expect(result.uniquePaths).toBe(0);
+
+    expect(result.warnings).toHaveLength(3);
+    for (const warning of result.warnings) {
+      expect(warning).toContain("cannot resolve argument");
+    }
+  });
 });
