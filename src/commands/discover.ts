@@ -50,9 +50,6 @@ function findSchemaForCollection(
 }
 
 function detectOwnerField(docVar: string): string {
-  if (["uid", "userId", "ownerId", "owner"].includes(docVar)) {
-    return docVar;
-  }
   // Uncommon name — keep it, user reviews
   return docVar;
 }
