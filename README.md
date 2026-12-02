@@ -28,7 +28,9 @@ The CLI does not replace Cloud Functions. It produces a starting point that forc
 
 ## 1. What the CLI does
 
-- **Discover**: scans source files for Firestore `doc()` / `collection()` calls via `ts-morph`, extracts the collection hierarchy, and writes a suggested config to `rules.config.json.suggested`. Schemas carrying an `@Collection` tag are auto-assigned; every other collection gets `REPLACE_WITH_SCHEMA_NAME`. All `allow` flags except `read` are set to `false`. Does **not** overwrite `rules.config.json`. At the end of each run it lists every schema from `.zod-mapping.json` with its `@Collection` target (if any).
+- **Discover**: scans source files for Firestore `doc()` / `collection()` calls via `ts-morph`, extracts the collection hierarchy, and writes a suggested config to `rules.config.json.suggested`. Schemas carrying an `@Collection` tag are auto-assigned; every other collection gets `REPLACE_WITH_SCHEMA_NAME`.
+  For dynamic-document collections, `read` is set to `true` and all other flags to `false`. Static document paths and collections below a dynamic collection segment default to all flags `false` and are listed separately for manual review.
+  Does **not** overwrite `rules.config.json`. At the end of each run it lists every schema from `.zod-mapping.json` with its `@Collection` target (if any).
 - **Scan**: finds exported variables with the `@AppSec` JSDoc tag, parses their initializer via `ts-morph`, and extracts type, required status, nested objects, `min`/`max`, `regex`, `enum`, `nullable`, and `strict`.
 - **Validate**: checks that all schemas referenced in `rules.config.json` exist in the mapping. On failure it prints the full collection path for each missing schema and lists all available schemas. Collections without a `schema` field trigger a warning, not an error.
 - **Generate**: produces a `firestore.rules` file with:
@@ -197,7 +199,7 @@ The command does **not** write to `rules.config.json` directly. It writes a `.su
 **What it does not do:**
 
 - Does not assign schemas unless the schema carries an `@Collection` tag. Untagged collections get `"schema": "REPLACE_WITH_SCHEMA_NAME"` and are listed under _Still needs manual schema assignment_. See §4 _Marking a schema with `@AppSec` and `@Collection`_.
-- Does not set `allow` flags meaningfully. All default to `read: true`, rest `false`.
+- Does not set `allow` flags meaningfully. Dynamic-document collections default to `read: true`, all other flags `false`. Collections with a static document path (e.g. `Users/user-123`) and every collection below a dynamic collection segment default to all flags `false`. Both categories are listed separately in the run output and require manual review.
 - Does not resolve wrapper functions like `fetchPostsApi(userId)`. If the actual `doc()` call is inside the wrapper's implementation, the path is found when that file is scanned — but if the wrapper builds the path dynamically, it may be missed.
 - Does not perform general call-graph analysis or resolve arbitrary wrapper functions.
 - Reference factory resolution is limited to simple function declarations with a single direct return statement. Arrow functions, function expressions, methods, conditional return paths, and more complex control flow are not supported.
