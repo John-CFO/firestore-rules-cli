@@ -271,6 +271,17 @@ export function buildTree(
   const roots: DiscoveredCollection[] = [];
 
   for (const segments of paths) {
+    // Reject malformed input rather than silently dropping the trailing
+    // segment or crashing on an empty path. discoverStructure pads odd-length
+    // paths before calling buildTree, so this only triggers on direct misuse.
+    if (segments.length === 0 || segments.length % 2 !== 0) {
+      warnings.push(
+        `Malformed path ignored: "${segments.join("/")}" ` +
+          `(expected a non-empty, even-length path).`,
+      );
+      continue;
+    }
+
     // Root-Collection-Name prüfen, bevor irgendetwas gebaut wird
     const rootCollectionName = segments[0];
     if (rootCollectionName.startsWith("{")) {

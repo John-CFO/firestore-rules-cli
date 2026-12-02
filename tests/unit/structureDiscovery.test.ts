@@ -170,4 +170,24 @@ describe("buildTree", () => {
       "settings/preferences",
     ]);
   });
+
+  it("ignores malformed paths with odd segment count", () => {
+    const warnings: string[] = [];
+
+    const result = buildTree([["users", "{userId}", "projects"]], warnings);
+
+    expect(result).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Malformed path ignored");
+  });
+
+  it("ignores empty paths without crashing", () => {
+    const warnings: string[] = [];
+
+    const result = buildTree([[]], warnings);
+
+    expect(result).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Malformed path ignored");
+  });
 });
