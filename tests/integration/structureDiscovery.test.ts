@@ -144,4 +144,44 @@ describe("discoverStructure", () => {
 
     expect(result.warnings).toHaveLength(0);
   });
+
+  it("warns on dynamic collection name collisions regardless of generic status", () => {
+    const result = discoverStructure(
+      "tests/fixtures/dynamic-collection-collision.ts",
+    );
+
+    const collisions = result.warnings.filter((w) =>
+      w.includes("Dynamic collection name collision"),
+    );
+
+    // Case 1 (users), Case 2 (projects), Case 3 (teams)
+    expect(collisions).toHaveLength(3);
+
+    expect(
+      collisions.some((w) => w.includes("{collA}") && w.includes("{collB}")),
+    ).toBe(true);
+    expect(
+      collisions.some(
+        (w) => w.includes("{collectionName}") && w.includes("{collA}"),
+      ),
+    ).toBe(true);
+    expect(
+      collisions.some(
+        (w) => w.includes("{collectionName}") && w.includes("{name}"),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not warn on identical placeholders or on document-param differences", () => {
+    const result = discoverStructure(
+      "tests/fixtures/dynamic-collection-collision.ts",
+    );
+
+    const collisions = result.warnings.filter((w) =>
+      w.includes("Dynamic collection name collision"),
+    );
+
+    expect(collisions.some((w) => w.includes("orders"))).toBe(false);
+    expect(collisions.some((w) => w.includes("reports"))).toBe(false);
+  });
 });

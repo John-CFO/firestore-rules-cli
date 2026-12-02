@@ -202,6 +202,7 @@ The command does **not** write to `rules.config.json` directly. It writes a `.su
 - Does not perform general call-graph analysis or resolve arbitrary wrapper functions.
 - Reference factory resolution is limited to simple function declarations with a single direct return statement. Arrow functions, function expressions, methods, conditional return paths, and more complex control flow are not supported.
 - Does not resolve arbitrary dynamic paths or expressions that cannot be statically evaluated.
+- **Dynamic collection name collisions**: Different dynamic collection names at the same path position are merged into one path. The first encountered name is retained, and a warning is emitted. Manual review is required to determine whether the collections can safely share the same rule structure. The warning fires regardless of whether one or both names are known generic identifiers (`collectionName`, `collection`, `collName`, `coll`, `name`, `type`, `kind`) — the list is used only to annotate the warning, never to suppress it.
 
 **Schema report at the end of each run:**
 

@@ -15,6 +15,18 @@ export interface DiscoveryResult {
   warnings: string[];
 }
 
+// Collection param names that are known to be generic. Used only to annotate
+// collision warnings - does NOT suppress warnings for different names.
+const GENERIC_COLLECTION_PARAMS = new Set([
+  "collectionName",
+  "collection",
+  "collName",
+  "coll",
+  "name",
+  "type",
+  "kind",
+]);
+
 // Param names that carry no information about the domain
 const PLACEHOLDER_PARAMS = new Set(["docId", "id", "param", "uid"]);
 
@@ -201,7 +213,11 @@ function extractSegments(
   return segments;
 }
 
-function mergePath(existing: string[], incoming: string[]): string[] {
+function mergePath(
+  existing: string[],
+  incoming: string[],
+  warnings: string[],
+): string[] {
   const merged = [...existing];
   const len = Math.min(merged.length, incoming.length);
   for (let i = 1; i < len; i += 2) {
@@ -214,6 +230,36 @@ function mergePath(existing: string[], incoming: string[]): string[] {
     ) {
       merged[i] = incoming[i];
     }
+  }
+
+  // Collection-position collisions (even indices). Warn on any differing
+  // dynamic collection identifier - generic or not. The CLI does not assess
+  // whether the two identifiers refer to the same logical collection.
+  for (let i = 0; i < len; i += 2) {
+    const existingColl = merged[i];
+    const incomingColl = incoming[i];
+
+    if (!isDynamicSegment(existingColl) || !isDynamicSegment(incomingColl)) {
+      continue;
+    }
+    if (existingColl === incomingColl) {
+      continue;
+    }
+
+    const existingName = existingColl.slice(1, -1);
+    const incomingName = incomingColl.slice(1, -1);
+    const genericNote =
+      GENERIC_COLLECTION_PARAMS.has(existingName) &&
+      GENERIC_COLLECTION_PARAMS.has(incomingName)
+        ? " (both are known generic names)"
+        : "";
+
+    warnings.push(
+      `Dynamic collection name collision at segment ${i} in ` +
+        `"${incoming.join("/")}": "${existingColl}" vs "${incomingColl}"${genericNote}. ` +
+        `Keeping "${existingColl}". The CLI does not assess whether these refer ` +
+        `to the same collection; manual review is required.`,
+    );
   }
   return merged;
 }
@@ -347,7 +393,7 @@ export function discoverStructure(
     if (!existing) {
       unique.set(key, path);
     } else {
-      unique.set(key, mergePath(existing, path));
+      unique.set(key, mergePath(existing, path, warnings));
     }
   }
 
