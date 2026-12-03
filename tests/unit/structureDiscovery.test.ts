@@ -190,4 +190,36 @@ describe("buildTree", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("Malformed path ignored");
   });
+
+  it("attaches subcollection to an existing parent", () => {
+    const result = buildTree(
+      [
+        ["users", "{userId}"],
+        ["users", "{userId}", "projects", "{projectId}"],
+      ],
+      [],
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].path).toBe("users/{userId}");
+    expect(result[0].children).toEqual([
+      { path: "projects/{projectId}", children: [] },
+    ]);
+  });
+
+  it("attaches subcollection when child path is seen first", () => {
+    const result = buildTree(
+      [
+        ["users", "{userId}", "projects", "{projectId}"],
+        ["users", "{userId}"],
+      ],
+      [],
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].path).toBe("users/{userId}");
+    expect(result[0].children).toEqual([
+      { path: "projects/{projectId}", children: [] },
+    ]);
+  });
 });
