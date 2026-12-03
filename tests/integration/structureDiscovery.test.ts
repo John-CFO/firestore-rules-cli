@@ -203,4 +203,19 @@ describe("discoverStructure", () => {
       expect(warning).toContain("cannot resolve argument");
     }
   });
+
+  it("resolves chained factory substitutions to the outermost variable name", () => {
+    const result = discoverStructure(
+      "tests/fixtures/nested-reference-factories.ts",
+    );
+
+    expect(result.filesScanned).toBe(1);
+
+    expect(result.collections).toEqual([
+      {
+        path: "users/{realUserId}",
+        children: [],
+      },
+    ]);
+  });
 });

@@ -129,6 +129,36 @@ function resolveReference(
   return { expression, substitutions };
 }
 
+const MAX_SUBSTITUTION_DEPTH = 10;
+
+/**
+ * Resolve an identifier through the substitution map, following chained
+ * factory parameters up to MAX_SUBSTITUTION_DEPTH levels. A visited-set
+ * guards against cycles (a factory parameter named the same as the variable
+ * it is bound to at the call site).
+ */
+function resolveArgumentSubstitution(
+  arg: any,
+  substitutions: Map<string, any>,
+): any {
+  let current = unwrapArg(arg);
+  const visited = new Set<string>();
+  let depth = 0;
+
+  while (depth < MAX_SUBSTITUTION_DEPTH) {
+    if (current.getKind() !== SyntaxKind.Identifier) break;
+    const name = current.getText();
+    if (visited.has(name)) break;
+    if (!substitutions.has(name)) break;
+    visited.add(name);
+
+    current = unwrapArg(substitutions.get(name));
+    depth++;
+  }
+
+  return current;
+}
+
 function extractSegments(
   args: any[],
   sf: any,
@@ -166,16 +196,8 @@ function extractSegments(
   }
 
   for (let i = 1; i < args.length; i++) {
-    let arg = unwrapArg(args[i]);
-
-    if (
-      arg.getKind() === SyntaxKind.Identifier &&
-      substitutions.has(arg.getText())
-    ) {
-      arg = unwrapArg(substitutions.get(arg.getText()));
-    }
+    const arg = resolveArgumentSubstitution(args[i], substitutions);
     const kind = arg.getKind();
-
     if (
       kind === SyntaxKind.StringLiteral ||
       kind === SyntaxKind.NoSubstitutionTemplateLiteral
