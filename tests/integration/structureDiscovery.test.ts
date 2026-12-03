@@ -218,4 +218,42 @@ describe("discoverStructure", () => {
       },
     ]);
   });
+
+  it("deduplicates identical paths across files", () => {
+    const result = discoverStructure("tests/fixtures/multi-file/same/*.ts");
+
+    expect(result.filesScanned).toBe(2);
+    expect(result.docCallsFound).toBe(2);
+    expect(result.collectionCallsFound).toBe(0);
+    expect(result.uniquePaths).toBe(1);
+
+    expect(result.collections).toEqual([
+      { path: "users/{userId}", children: [] },
+    ]);
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it("keeps static and dynamic document IDs as distinct nodes across files", () => {
+    const result = discoverStructure("tests/fixtures/multi-file/distinct/*.ts");
+
+    expect(result.filesScanned).toBe(2);
+    expect(result.docCallsFound).toBe(2);
+    expect(result.uniquePaths).toBe(2);
+
+    const paths = result.collections.map((c) => c.path).sort();
+    expect(paths).toEqual(["users/user-123", "users/{userId}"]);
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it("merges three parameter variants into one descriptive node", () => {
+    const result = discoverStructure("tests/fixtures/multi-param-variants.ts");
+
+    expect(result.docCallsFound).toBe(3);
+    expect(result.uniquePaths).toBe(1);
+
+    expect(result.collections).toEqual([
+      { path: "users/{userId}", children: [] },
+    ]);
+    expect(result.warnings).toHaveLength(0);
+  });
 });
