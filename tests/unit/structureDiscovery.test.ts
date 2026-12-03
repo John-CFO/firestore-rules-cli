@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { buildTree } from "../../src/core/structureDiscovery";
 
 describe("buildTree", () => {
+  it("prefers descriptive parameter names over uid", () => {
+    const result = buildTree(
+      [
+        ["users", "{uid}"],
+        ["users", "{userId}"],
+      ],
+      [],
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].path).toBe("users/{userId}");
+  });
+
   it("keeps different static document IDs separate", () => {
     const result = buildTree(
       [
@@ -156,5 +169,25 @@ describe("buildTree", () => {
       "settings/profile",
       "settings/preferences",
     ]);
+  });
+
+  it("ignores malformed paths with odd segment count", () => {
+    const warnings: string[] = [];
+
+    const result = buildTree([["users", "{userId}", "projects"]], warnings);
+
+    expect(result).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Malformed path ignored");
+  });
+
+  it("ignores empty paths without crashing", () => {
+    const warnings: string[] = [];
+
+    const result = buildTree([[]], warnings);
+
+    expect(result).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Malformed path ignored");
   });
 });
