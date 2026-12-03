@@ -15,8 +15,20 @@ export interface DiscoveryResult {
   warnings: string[];
 }
 
+// Collection param names that are known to be generic. Used only to annotate
+// collision warnings - does NOT suppress warnings for different names.
+const GENERIC_COLLECTION_PARAMS = new Set([
+  "collectionName",
+  "collection",
+  "collName",
+  "coll",
+  "name",
+  "type",
+  "kind",
+]);
+
 // Param names that carry no information about the domain
-const PLACEHOLDER_PARAMS = new Set(["docId", "id", "param"]);
+const PLACEHOLDER_PARAMS = new Set(["docId", "id", "param", "uid"]);
 
 const DYNAMIC_SEGMENT_RE = /^\{[A-Za-z_][A-Za-z0-9_]*\}$/;
 
@@ -117,6 +129,36 @@ function resolveReference(
   return { expression, substitutions };
 }
 
+const MAX_SUBSTITUTION_DEPTH = 10;
+
+/**
+ * Resolve an identifier through the substitution map, following chained
+ * factory parameters up to MAX_SUBSTITUTION_DEPTH levels. A visited-set
+ * guards against cycles (a factory parameter named the same as the variable
+ * it is bound to at the call site).
+ */
+function resolveArgumentSubstitution(
+  arg: any,
+  substitutions: Map<string, any>,
+): any {
+  let current = unwrapArg(arg);
+  const visited = new Set<string>();
+  let depth = 0;
+
+  while (depth < MAX_SUBSTITUTION_DEPTH) {
+    if (current.getKind() !== SyntaxKind.Identifier) break;
+    const name = current.getText();
+    if (visited.has(name)) break;
+    if (!substitutions.has(name)) break;
+    visited.add(name);
+
+    current = unwrapArg(substitutions.get(name));
+    depth++;
+  }
+
+  return current;
+}
+
 function extractSegments(
   args: any[],
   sf: any,
@@ -154,16 +196,8 @@ function extractSegments(
   }
 
   for (let i = 1; i < args.length; i++) {
-    let arg = unwrapArg(args[i]);
-
-    if (
-      arg.getKind() === SyntaxKind.Identifier &&
-      substitutions.has(arg.getText())
-    ) {
-      arg = unwrapArg(substitutions.get(arg.getText()));
-    }
+    const arg = resolveArgumentSubstitution(args[i], substitutions);
     const kind = arg.getKind();
-
     if (
       kind === SyntaxKind.StringLiteral ||
       kind === SyntaxKind.NoSubstitutionTemplateLiteral
@@ -201,7 +235,11 @@ function extractSegments(
   return segments;
 }
 
-function mergePath(existing: string[], incoming: string[]): string[] {
+function mergePath(
+  existing: string[],
+  incoming: string[],
+  warnings: string[],
+): string[] {
   const merged = [...existing];
   const len = Math.min(merged.length, incoming.length);
   for (let i = 1; i < len; i += 2) {
@@ -215,6 +253,36 @@ function mergePath(existing: string[], incoming: string[]): string[] {
       merged[i] = incoming[i];
     }
   }
+
+  // Collection-position collisions (even indices). Warn on any differing
+  // dynamic collection identifier - generic or not. The CLI does not assess
+  // whether the two identifiers refer to the same logical collection.
+  for (let i = 0; i < len; i += 2) {
+    const existingColl = merged[i];
+    const incomingColl = incoming[i];
+
+    if (!isDynamicSegment(existingColl) || !isDynamicSegment(incomingColl)) {
+      continue;
+    }
+    if (existingColl === incomingColl) {
+      continue;
+    }
+
+    const existingName = existingColl.slice(1, -1);
+    const incomingName = incomingColl.slice(1, -1);
+    const genericNote =
+      GENERIC_COLLECTION_PARAMS.has(existingName) &&
+      GENERIC_COLLECTION_PARAMS.has(incomingName)
+        ? " (both are known generic names)"
+        : "";
+
+    warnings.push(
+      `Dynamic collection name collision at segment ${i} in ` +
+        `"${incoming.join("/")}": "${existingColl}" vs "${incomingColl}"${genericNote}. ` +
+        `Keeping "${existingColl}". The CLI does not assess whether these refer ` +
+        `to the same collection; manual review is required.`,
+    );
+  }
   return merged;
 }
 
@@ -225,6 +293,17 @@ export function buildTree(
   const roots: DiscoveredCollection[] = [];
 
   for (const segments of paths) {
+    // Reject malformed input rather than silently dropping the trailing
+    // segment or crashing on an empty path. discoverStructure pads odd-length
+    // paths before calling buildTree, so this only triggers on direct misuse.
+    if (segments.length === 0 || segments.length % 2 !== 0) {
+      warnings.push(
+        `Malformed path ignored: "${segments.join("/")}" ` +
+          `(expected a non-empty, even-length path).`,
+      );
+      continue;
+    }
+
     // Root-Collection-Name prüfen, bevor irgendetwas gebaut wird
     const rootCollectionName = segments[0];
     if (rootCollectionName.startsWith("{")) {
@@ -260,14 +339,11 @@ export function buildTree(
         const existingParam = existingParts[1].replace(/[{}]/g, "");
         const incomingParam = paramName.replace(/[{}]/g, "");
 
-        const isGeneric = (p: string) =>
-          ["uid", "id", "docId", "param"].includes(p);
-
         if (
           isDynamicSegment(existingParts[1]) &&
           isDynamicSegment(paramName) &&
-          isGeneric(existingParam) &&
-          !isGeneric(incomingParam)
+          PLACEHOLDER_PARAMS.has(existingParam) &&
+          !PLACEHOLDER_PARAMS.has(incomingParam)
         ) {
           node.path = `${existingParts[0]}/${paramName}`;
         }
@@ -350,7 +426,7 @@ export function discoverStructure(
     if (!existing) {
       unique.set(key, path);
     } else {
-      unique.set(key, mergePath(existing, path));
+      unique.set(key, mergePath(existing, path, warnings));
     }
   }
 

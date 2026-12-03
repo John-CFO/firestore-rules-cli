@@ -2,6 +2,26 @@ import { describe, expect, it } from "vitest";
 import { discoverStructure } from "../../src/core/structureDiscovery";
 
 describe("discoverStructure", () => {
+  it("prefers descriptive parameter names over uid in merged paths", () => {
+    const result = discoverStructure(
+      "tests/fixtures/dynamic-collection-segments.ts",
+    );
+
+    expect(result.filesScanned).toBe(1);
+    expect(result.docCallsFound).toBe(2);
+    expect(result.collectionCallsFound).toBe(0);
+    expect(result.uniquePaths).toBe(1);
+
+    expect(result.collections).toEqual([
+      {
+        path: "accounts/{userId}",
+        children: [],
+      },
+    ]);
+
+    expect(result.warnings).toHaveLength(0);
+  });
+
   it("discovers Firestore paths from TypeScript fixtures", () => {
     const result = discoverStructure("tests/fixtures/firestore-paths.ts");
 
@@ -123,5 +143,79 @@ describe("discoverStructure", () => {
     ]);
 
     expect(result.warnings).toHaveLength(0);
+  });
+
+  it("warns on dynamic collection name collisions regardless of generic status", () => {
+    const result = discoverStructure(
+      "tests/fixtures/dynamic-collection-collision.ts",
+    );
+
+    const collisions = result.warnings.filter((w) =>
+      w.includes("Dynamic collection name collision"),
+    );
+
+    // Case 1 (users), Case 2 (projects), Case 3 (teams)
+    expect(collisions).toHaveLength(3);
+
+    expect(
+      collisions.some((w) => w.includes("{collA}") && w.includes("{collB}")),
+    ).toBe(true);
+    expect(
+      collisions.some(
+        (w) => w.includes("{collectionName}") && w.includes("{collA}"),
+      ),
+    ).toBe(true);
+    expect(
+      collisions.some(
+        (w) => w.includes("{collectionName}") && w.includes("{name}"),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not warn on identical placeholders or on document-param differences", () => {
+    const result = discoverStructure(
+      "tests/fixtures/dynamic-collection-collision.ts",
+    );
+
+    const collisions = result.warnings.filter((w) =>
+      w.includes("Dynamic collection name collision"),
+    );
+
+    expect(collisions.some((w) => w.includes("orders"))).toBe(false);
+    expect(collisions.some((w) => w.includes("reports"))).toBe(false);
+  });
+
+  it("warns and skips paths with unsupported expression arguments", () => {
+    const result = discoverStructure(
+      "tests/fixtures/unsupported-expressions.ts",
+    );
+
+    expect(result.filesScanned).toBe(1);
+    expect(result.docCallsFound).toBe(3);
+    expect(result.collectionCallsFound).toBe(0);
+
+    // Every call was skipped: no partial paths, no merged nodes
+    expect(result.collections).toEqual([]);
+    expect(result.uniquePaths).toBe(0);
+
+    expect(result.warnings).toHaveLength(3);
+    for (const warning of result.warnings) {
+      expect(warning).toContain("cannot resolve argument");
+    }
+  });
+
+  it("resolves chained factory substitutions to the outermost variable name", () => {
+    const result = discoverStructure(
+      "tests/fixtures/nested-reference-factories.ts",
+    );
+
+    expect(result.filesScanned).toBe(1);
+
+    expect(result.collections).toEqual([
+      {
+        path: "users/{realUserId}",
+        children: [],
+      },
+    ]);
   });
 });
