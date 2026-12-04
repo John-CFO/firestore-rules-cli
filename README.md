@@ -20,9 +20,10 @@ The CLI does not replace Cloud Functions. It produces a starting point that forc
 10. [Workflow](#10-workflow)
 11. [Important notes before deploying](#11-important-notes-before-deploying)
 12. [Troubleshooting](#12-troubleshooting)
-13. [.gitignore](#13-gitignore)
-14. [Project tree](#14-project-tree)
-15. [License](#15-license)
+13. [Testing](#13-testing)
+14. [.gitignore](#14-gitignore)
+15. [Project tree](#15-project-tree)
+16. [License](#16-license)
 
 ---
 
@@ -775,7 +776,99 @@ Expected. The generated rules include field validation. If you only want access 
 
 ---
 
-## 13. .gitignore
+## 13. Testing
+
+Two layers of testing exist. The first is portable and runs in CI; the second is optional and runs against external reference projects.
+
+### Automated tests
+
+```powershell
+npm test
+```
+
+Runs the unit and integration suites via Vitest:
+
+- `tests/unit/structureDiscovery.test.ts` — `buildTree` in isolation: path merging, malformed path handling, parameter-name preference.
+- `tests/integration/structureDiscovery.test.ts` — `discoverStructure` end-to-end against fixtures in `tests/fixtures/`: modular SDK calls, reference resolution, dynamic segments, unsupported expressions.
+
+These tests ship with the repository, require no external projects, and are the primary regression suite. Any change to the discovery code must keep them green.
+
+### Reference Project Compatibility Testing
+
+The CLI is additionally validated against three external projects that exercise realistic Firestore structures:
+
+- **ChronoCraft** — [FILL IN: repo URL]
+- **VitalTrack** — [FILL IN: repo URL]
+- **DueIt** — [FILL IN: repo URL]
+
+This validation is **manual and optional**. It is not part of `npm test`, not part of any CI workflow, and the reference projects are not vendored into this repository.
+
+#### Prerequisites
+
+- Node.js 20+ and npm
+- A local clone of this repository, built (`npm run build`)
+- A local clone of each reference project at the commit listed below
+- PowerShell (commands below are Windows-specific; adapt for other shells)
+
+#### Prepare the CLI
+
+```powershell
+cd C:\Path\to\firestore-rules-generator-cli
+npm install
+npm run build
+```
+
+The build produces `dist/cli.js`, which the commands below invoke directly. No global install or `npm link` is required.
+
+#### Clone the reference projects
+
+```powershell
+cd C:\Path\to
+git clone [FILL IN: ChronoCraft URL] chronocraft
+git clone [FILL IN: VitalTrack URL] vitaltrack
+git clone [FILL IN: DueIt URL] dueit
+```
+
+Pin each clone to the validated commit before running (see _Tested commits_ below).
+
+#### Run discovery against each project
+
+```powershell
+cd C:\Path\to\chronocraft
+node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+
+cd C:\Path\to\vitaltrack
+node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+
+cd C:\Path\to\dueit
+node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+```
+
+Each run writes `rules.config.json.suggested` into the project's working directory. Compare the resulting collection tree and warning list against the expected results below.
+
+If you have run `npm link` in the CLI repo and `npm link firestore-rules-cli` in each project (Section 3, Option B), you can use `npm exec -- frcli discover` instead of the `node ...` form.
+
+#### Expected results
+
+[FILL IN: per project — exact collection paths from the validated run, plus which warning types appeared]
+
+If a run produces different paths or a significantly different number of warnings, do not adjust the expectation silently. Either the CLI regressed, or the reference project evolved — investigate before continuing.
+
+#### Tested commits
+
+| Project     | Commit SHA | Date      |
+| ----------- | ---------- | --------- |
+| ChronoCraft | [FILL IN]  | [FILL IN] |
+| VitalTrack  | [FILL IN]  | [FILL IN] |
+| DueIt       | [FILL IN]  | [FILL IN] |
+
+#### Note on evolving reference projects
+
+The reference projects are maintained independently and may change or be removed. Newer commits can produce different discovery results. The commit SHAs above pin a known-good state. Deviations against newer states are not automatically CLI regressions.
+
+No guarantee is made that the reference projects remain available indefinitely.
+
+## 14. .gitignore
 
 The following artifacts are generated and do not belong in the target project's repository:
 
@@ -791,7 +884,7 @@ rules.config.json.suggested
 
 ---
 
-## 14. Project tree
+## 15. Project tree
 
 ```
 firestore-rules-cli/
@@ -820,6 +913,6 @@ firestore-rules-cli/
 
 ---
 
-## 15. License
+## 16. License
 
 MIT.
