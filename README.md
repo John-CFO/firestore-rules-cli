@@ -797,9 +797,9 @@ These tests ship with the repository, require no external projects, and are the 
 
 The CLI is additionally validated against three external projects that exercise realistic Firestore structures:
 
-- **ChronoCraft** — [FILL IN: repo URL]
-- **VitalTrack** — [FILL IN: repo URL]
-- **DueIt** — [FILL IN: repo URL]
+- **ChronoCraft** — https://github.com/John-CFO/ChronoCraft
+- **VitalTrack** — https://github.com/Paige668/VitalTrack
+- **DueIt** — https://github.com/Pedrom2002/dueit
 
 This validation is **manual and optional**. It is not part of `npm test`, not part of any CI workflow, and the reference projects are not vendored into this repository.
 
@@ -824,9 +824,9 @@ The build produces `dist/cli.js`, which the commands below invoke directly. No g
 
 ```powershell
 cd C:\Path\to
-git clone [FILL IN: ChronoCraft URL] chronocraft
-git clone [FILL IN: VitalTrack URL] vitaltrack
-git clone [FILL IN: DueIt URL] dueit
+git clone https://github.com/John-CFO/ChronoCraft chronocraft
+git clone https://github.com/Paige668/VitalTrack vitaltrack
+git clone https://github.com/Pedrom2002/dueit dueit
 ```
 
 Pin each clone to the validated commit before running (see _Tested commits_ below).
@@ -850,17 +850,66 @@ If you have run `npm link` in the CLI repo and `npm link firestore-rules-cli` in
 
 #### Expected results
 
-[FILL IN: per project — exact collection paths from the validated run, plus which warning types appeared]
+Numbers below are from the validated runs. A contributor should compare their `rules.config.json.suggested` paths and the warning list against these values. Exact warning line numbers are not part of the expectation — only the warning types and their counts.
+
+**ChronoCraft** (209 files scanned, 47 `doc()` calls, 9 `collection()` calls, 7 distinct paths, 6 retained):
+
+- Auto-assigned from `@Collection` tags:
+  - `Users/{currentUid}` → `FirestoreUserUpdateSchema`
+  - `Users/{currentUid}/Services/{serviceId}/Projects/{projectId}` → `ProjectStateSchema`
+  - `Users/{currentUid}/Services/{serviceId}/Vacations/{vacationId}` → `VacationInputSchema`
+- Awaiting manual schema assignment:
+  - `Users/{currentUid}/Services/{serviceId}`
+  - `Users/{currentUid}/Services/{serviceId}/Projects/{projectId}/Notes/{id}`
+  - `Users/{currentUid}/Services/{serviceId}/WorkHours/{targetDay}`
+- Rejected: one dynamic collection name (`{path}/{docId}`)
+- Warnings: 14 total — 2 template expressions, 1 binary expression, 10 path-style strings, 1 dynamic collection name
+
+**VitalTrack** (27 files scanned, 21 `doc()` calls, 8 `collection()` calls, 3 distinct paths, 2 retained):
+
+- Auto-assigned from `@Collection` tags:
+  - `users/{uid}` → `heightSchema`
+  - `users/{uid}/weight_logs/{logId}` → `weightLogSchema`
+- Rejected: one dynamic collection name (`{path}/{docId}`)
+- Warnings: 22 total — 21 path-style strings, 1 dynamic collection name
+
+**DueIt** (337 files scanned, 59 `doc()` calls, 18 `collection()` calls, 20 distinct paths):
+
+- Auto-assigned from `@Collection` tags:
+  - `couples/{coupleId}/categories/{categoryId}` → `categorySchema`
+  - `couples/{coupleId}/categories/{categoryId}/subcategories/{subcategoryId}` → `subcategorySchema`
+  - `couples/{coupleId}/tasks/{taskId}/comments/{docId}` → `commentSchema`
+  - `couples/{coupleId}/events/{eventId}` → `eventSchema`
+  - `couples/{coupleId}/inventoryItems/{itemId}` → `inventoryItemSchema`
+  - `couples/{coupleId}/notes/{noteId}` → `noteSchema`
+  - `couples/{coupleId}/retrospectives/{monthKey}` → `retrospectiveSchema`
+  - `couples/{coupleId}/shoppingItems/{itemId}` → `shoppingItemSchema`
+- Awaiting manual schema assignment:
+  - `users/{userId}`
+  - `couples/{coupleId}`
+  - `couples/{coupleId}/badges/{userId}`
+  - `couples/{coupleId}/tasks/{taskId}`
+  - `couples/{coupleId}/streaks/{userId}`
+  - `couples/{coupleId}/meta/xp`
+  - `inviteCodes/{inviteCode}`
+  - `rateLimits/{userId}`
+  - `rateLimits/{userId}/buckets/inviteCode`
+  - `rateLimits/{userId}/buckets/nudge`
+  - `nudges/{docId}`
+  - `fcmTokens/{userId}`
+- Dynamic collection path (access disabled): `couples/{coupleId}/{sub}/{docId}`
+- Static document paths flagged for review: `couples/{coupleId}/meta/xp`, `rateLimits/{userId}/buckets/inviteCode`, `rateLimits/{userId}/buckets/nudge`
+- Warnings: 12 total — 11 path-style strings, 1 dynamic collection name
 
 If a run produces different paths or a significantly different number of warnings, do not adjust the expectation silently. Either the CLI regressed, or the reference project evolved — investigate before continuing.
 
 #### Tested commits
 
-| Project     | Commit SHA | Date      |
-| ----------- | ---------- | --------- |
-| ChronoCraft | [FILL IN]  | [FILL IN] |
-| VitalTrack  | [FILL IN]  | [FILL IN] |
-| DueIt       | [FILL IN]  | [FILL IN] |
+| Project     | Commit SHA                               | Date       |
+| ----------- | ---------------------------------------- | ---------- |
+| ChronoCraft | 442b92fd1f1a543bfdf7676c2c643658282d783e | 2026-12-04 |
+| VitalTrack  | 605ffc012188e5bc0dc995181e082d0b3913a36  | 2026-12-04 |
+| DueIt       | b19e358a6090709bf68056ff564df4a47d881d32 | 2026-12-04 |
 
 #### Note on evolving reference projects
 
