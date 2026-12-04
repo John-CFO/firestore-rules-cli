@@ -20,9 +20,10 @@ The CLI does not replace Cloud Functions. It produces a starting point that forc
 10. [Workflow](#10-workflow)
 11. [Important notes before deploying](#11-important-notes-before-deploying)
 12. [Troubleshooting](#12-troubleshooting)
-13. [.gitignore](#13-gitignore)
-14. [Project tree](#14-project-tree)
-15. [License](#15-license)
+13. [Testing](#13-testing)
+14. [.gitignore](#14-gitignore)
+15. [Project tree](#15-project-tree)
+16. [License](#16-license)
 
 ---
 
@@ -775,7 +776,148 @@ Expected. The generated rules include field validation. If you only want access 
 
 ---
 
-## 13. .gitignore
+## 13. Testing
+
+Two layers of testing exist. The first is portable and runs in CI; the second is optional and runs against external reference projects.
+
+### Automated tests
+
+```powershell
+npm test
+```
+
+Runs the unit and integration suites via Vitest:
+
+- `tests/unit/structureDiscovery.test.ts` — `buildTree` in isolation: path merging, malformed path handling, parameter-name preference.
+- `tests/integration/structureDiscovery.test.ts` — `discoverStructure` end-to-end against fixtures in `tests/fixtures/`: modular SDK calls, reference resolution, dynamic segments, unsupported expressions.
+
+These tests ship with the repository, require no external projects, and are the primary regression suite. Any change to the discovery code must keep them green.
+
+### Reference Project Compatibility Testing
+
+The CLI is additionally validated against three external projects that exercise realistic Firestore structures:
+
+- **ChronoCraft** — https://github.com/John-CFO/ChronoCraft
+- **VitalTrack** — https://github.com/Paige668/VitalTrack
+- **DueIt** — https://github.com/Pedrom2002/dueit
+
+This validation is **manual and optional**. It is not part of `npm test`, not part of any CI workflow, and the reference projects are not vendored into this repository.
+
+#### Prerequisites
+
+- Node.js 20+ and npm
+- A local clone of this repository, built (`npm run build`)
+- A local clone of each reference project at the commit listed below
+- PowerShell (commands below are Windows-specific; adapt for other shells)
+
+#### Prepare the CLI
+
+```powershell
+cd C:\Path\to\firestore-rules-generator-cli
+npm install
+npm run build
+```
+
+The build produces `dist/cli.js`, which the commands below invoke directly. No global install or `npm link` is required.
+
+#### Clone the reference projects
+
+```powershell
+cd C:\Path\to
+git clone https://github.com/John-CFO/ChronoCraft chronocraft
+git clone https://github.com/Paige668/VitalTrack vitaltrack
+git clone https://github.com/Pedrom2002/dueit dueit
+```
+
+Pin each clone to the validated commit before running (see _Tested commits_ below).
+
+#### Run discovery against each project
+
+```powershell
+cd C:\Path\to\chronocraft
+node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+
+cd C:\Path\to\vitaltrack
+node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+
+cd C:\Path\to\dueit
+node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+```
+
+Each run writes `rules.config.json.suggested` into the project's working directory. Compare the resulting collection tree and warning list against the expected results below.
+
+If you have run `npm link` in the CLI repo and `npm link firestore-rules-cli` in each project (Section 3, Option B), you can use `npm exec -- frcli discover` instead of the `node ...` form.
+
+#### Expected results
+
+Numbers below are from the validated runs. A contributor should compare their `rules.config.json.suggested` paths and the warning list against these values. Exact warning line numbers are not part of the expectation — only the warning types and their counts.
+
+**ChronoCraft** (209 files scanned, 47 `doc()` calls, 9 `collection()` calls, 7 distinct paths, 6 retained):
+
+- Auto-assigned from `@Collection` tags:
+  - `Users/{currentUid}` → `FirestoreUserUpdateSchema`
+  - `Users/{currentUid}/Services/{serviceId}/Projects/{projectId}` → `ProjectStateSchema`
+  - `Users/{currentUid}/Services/{serviceId}/Vacations/{vacationId}` → `VacationInputSchema`
+- Awaiting manual schema assignment:
+  - `Users/{currentUid}/Services/{serviceId}`
+  - `Users/{currentUid}/Services/{serviceId}/Projects/{projectId}/Notes/{id}`
+  - `Users/{currentUid}/Services/{serviceId}/WorkHours/{targetDay}`
+- Rejected: one dynamic collection name (`{path}/{docId}`)
+- Warnings: 14 total — 2 template expressions, 1 binary expression, 10 path-style strings, 1 dynamic collection name
+
+**VitalTrack** (27 files scanned, 21 `doc()` calls, 8 `collection()` calls, 3 distinct paths, 2 retained):
+
+- Auto-assigned from `@Collection` tags:
+  - `users/{uid}` → `heightSchema`
+  - `users/{uid}/weight_logs/{logId}` → `weightLogSchema`
+- Rejected: one dynamic collection name (`{path}/{docId}`)
+- Warnings: 22 total — 21 path-style strings, 1 dynamic collection name
+
+**DueIt** (337 files scanned, 59 `doc()` calls, 18 `collection()` calls, 20 distinct paths):
+
+- Auto-assigned from `@Collection` tags:
+  - `couples/{coupleId}/categories/{categoryId}` → `categorySchema`
+  - `couples/{coupleId}/categories/{categoryId}/subcategories/{subcategoryId}` → `subcategorySchema`
+  - `couples/{coupleId}/tasks/{taskId}/comments/{docId}` → `commentSchema`
+  - `couples/{coupleId}/events/{eventId}` → `eventSchema`
+  - `couples/{coupleId}/inventoryItems/{itemId}` → `inventoryItemSchema`
+  - `couples/{coupleId}/notes/{noteId}` → `noteSchema`
+  - `couples/{coupleId}/retrospectives/{monthKey}` → `retrospectiveSchema`
+  - `couples/{coupleId}/shoppingItems/{itemId}` → `shoppingItemSchema`
+- Awaiting manual schema assignment:
+  - `users/{userId}`
+  - `couples/{coupleId}`
+  - `couples/{coupleId}/badges/{userId}`
+  - `couples/{coupleId}/tasks/{taskId}`
+  - `couples/{coupleId}/streaks/{userId}`
+  - `couples/{coupleId}/meta/xp`
+  - `inviteCodes/{inviteCode}`
+  - `rateLimits/{userId}`
+  - `rateLimits/{userId}/buckets/inviteCode`
+  - `rateLimits/{userId}/buckets/nudge`
+  - `nudges/{docId}`
+  - `fcmTokens/{userId}`
+- Dynamic collection path (access disabled): `couples/{coupleId}/{sub}/{docId}`
+- Static document paths flagged for review: `couples/{coupleId}/meta/xp`, `rateLimits/{userId}/buckets/inviteCode`, `rateLimits/{userId}/buckets/nudge`
+- Warnings: 12 total — 11 path-style strings, 1 dynamic collection name
+
+If a run produces different paths or a significantly different number of warnings, do not adjust the expectation silently. Either the CLI regressed, or the reference project evolved — investigate before continuing.
+
+#### Tested commits
+
+| Project     | Commit SHA                               | Date       |
+| ----------- | ---------------------------------------- | ---------- |
+| ChronoCraft | 442b92fd1f1a543bfdf7676c2c643658282d783e | 2026-12-04 |
+| VitalTrack  | 605ffc012188e5bc0dc995181e082d0b3913a36  | 2026-12-04 |
+| DueIt       | b19e358a6090709bf68056ff564df4a47d881d32 | 2026-12-04 |
+
+#### Note on evolving reference projects
+
+The reference projects are maintained independently and may change or be removed. Newer commits can produce different discovery results. The commit SHAs above pin a known-good state. Deviations against newer states are not automatically CLI regressions.
+
+No guarantee is made that the reference projects remain available indefinitely.
+
+## 14. .gitignore
 
 The following artifacts are generated and do not belong in the target project's repository:
 
@@ -791,7 +933,7 @@ rules.config.json.suggested
 
 ---
 
-## 14. Project tree
+## 15. Project tree
 
 ```
 firestore-rules-cli/
@@ -820,6 +962,6 @@ firestore-rules-cli/
 
 ---
 
-## 15. License
+## 16. License
 
 MIT.
