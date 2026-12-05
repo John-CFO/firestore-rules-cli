@@ -64,34 +64,16 @@ All generated comments are ASCII so they remain readable in any console and any 
 
 Prerequisite: Node.js 20+, a project with `tsconfig.json`.
 
-`frcli` is distributed via GitHub (no npm registry release yet). Pick one of the two paths below.
-
-### Option A — install directly from GitHub (recommended)
-
-Install as a devDependency in the target project straight from the repository:
+`frcli` is distributed via npm. Install it as a devDependency in your target project:
 
 ```powershell
 cd C:\Path\to\my-project
-npm install --save-dev github:John-CFO/firestore-rules-generator-cli
+npm install --save-dev firestore-rules-cli
 ```
 
-Pin a tag or commit for reproducible installs:
+### Local development
 
-```powershell
-npm install --save-dev github:John-CFO/firestore-rules-generator-cli#v1.0.0
-```
-
-The `git+https://` form works as well:
-
-```powershell
-npm install --save-dev git+https://github.com/John-CFO/firestore-rules-generator-cli.git
-```
-
-For git dependencies npm clones the repository and runs the `prepare` script. **The package must define `"prepare": "npm run build"` (or an equivalent build step)** — otherwise `dist/cli.js` is missing and `frcli` fails with `Cannot find module`. If the package does not have a `prepare` script, use Option B.
-
-### Option B — clone, build, link (for live development)
-
-Use this when you work on the CLI itself, or when Option A fails because of a missing `prepare` script.
+If you want to work on the CLI itself, or test local changes before publishing, use this setup instead:
 
 ```powershell
 # 1. Clone and build the CLI
@@ -141,7 +123,7 @@ From the target project:
 npm exec -- frcli --help
 ```
 
-If you used Option B, you can also run it directly from the CLI repo:
+If you used the local development setup, you can also run it directly from the CLI repo:
 
 ```powershell
 cd C:\Path\to\firestore-rules-cli
