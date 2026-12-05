@@ -15,7 +15,7 @@ program.name("frcli").version("1.0.0").description("Firestore Rules CLI");
 
 // Wrapper for consistent output + error handling
 function wrapAction(
-  action: Function,
+  action: (...args: any[]) => Promise<any>,
   successMsg?: string,
   extraInfo?: string[],
 ) {
@@ -123,5 +123,3 @@ if (!process.argv.slice(2).length) {
   console.log(chalk.yellow(`${figures.info} No command specified.`));
   program.help();
 }
-
-export {};

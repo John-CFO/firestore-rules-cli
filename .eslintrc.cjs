@@ -1,4 +1,5 @@
 module.exports = {
+  ignorePatterns: ["dist/", "node_modules/"],
   root: true,
   env: {
     node: true,
