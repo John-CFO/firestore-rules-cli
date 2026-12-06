@@ -774,6 +774,14 @@ Expected. The generated rules include field validation. If you only want access 
 
 `generate` is running without a prior `scan-zod`. Scan first, then generate.
 
+### Emulator tests fail on `create` or `update` after generating rules
+
+Expected. The CLI is conservative: it sets `allow create: if false;` and `allow update: if false;` by default for collections where it cannot guarantee the safety of the operation, and it omits the `hasOnly()` field whitelist.
+
+To fix this, open the generated `firestore.rules` and look for the `WARNING: REQUIRES MANUAL` blocks. You must consciously activate the `allow` rules and define the exact fields the client is allowed to write (e.g., by uncommenting the suggested `hasOnly([...])` expression and adding any server-managed fields).
+
+If an emulator test fails because an "unexpected field" succeeded, add a `keys().hasOnly([...])` check to the respective validation function.
+
 ---
 
 ## 13. Testing
