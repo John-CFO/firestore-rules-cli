@@ -1,6 +1,7 @@
 {
   "name": "firestore-rules-cli",
   "version": "1.1.0",
+  "license": "MIT",
   "description": "CLI to generate Firestore rules from rules.config.json + Zod (@AppSec)",
   "main": "dist/cli.js",
   "type": "commonjs",
