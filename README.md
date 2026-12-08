@@ -11,6 +11,7 @@ The CLI does not replace Cloud Functions. It produces a starting point that forc
 1. [What the CLI does](#1-what-the-cli-does)
 2. [What the CLI does not do](#2-what-the-cli-does-not-do)
 3. [Installation](#3-installation)
+   - [Quick Start](#quick-start)
 4. [Commands](#4-commands)
 5. [`rules.config.json` — Format](#5-rulesconfigjson--format)
 6. [`.zod-mapping.json` — Format](#6-zod-mappingjson--format)
@@ -78,8 +79,8 @@ If you want to work on the CLI itself, or test local changes before publishing, 
 ```powershell
 # 1. Clone and build the CLI
 cd C:\Path\to
-git clone https://github.com/John-CFO/firestore-rules-generator-cli.git
-cd firestore-rules-generator-cli
+git clone https://github.com/John-CFO/firestore-rules-cli.git
+cd firestore-rules-cli
 npm install
 npm run build
 
@@ -91,8 +92,7 @@ cd C:\Path\to\my-project
 npm link firestore-rules-cli
 ```
 
-Note: the repository is named `firestore-rules-generator-cli`, but the npm package (and therefore the name used with `npm link`) is `firestore-rules-cli`. Both refer to the same project.
-
+**Note:**
 `npm link` creates a symlink, so a rebuild in the CLI repo (`npm run build`) is immediately visible in the target project.
 
 To remove the link later:
@@ -130,17 +130,49 @@ cd C:\Path\to\firestore-rules-cli
 node dist/cli.js --help
 ```
 
+### Quick Start
+
+```powershell
+# 1. Create a config template (only if rules.config.json does not exist)
+npm exec -- frcli init
+
+# 2. Scan all @AppSec schemas into .zod-mapping.json
+#    @AppSec marks a Zod schema for scanning.
+#    The optional @Collection tag lets discover auto-assign it.
+#    See "Marking a schema with @AppSec and @Collection" in Section 4.
+npm exec -- frcli scan-zod
+
+# 3. Discover Firestore collection paths
+npm exec -- frcli discover
+
+# 4. Review rules.config.json.suggested, assign or verify schemas, adjust allow flags.
+#    discover writes rules.config.json.suggested and does not modify rules.config.json.
+#    Then manually transfer the reviewed configuration into rules.config.json as described in the Workflow section.
+#
+#    Security note:
+#    Dynamic document collections default to read: true.
+#    All other permissions default to false.
+#    Static paths and collections below a dynamic segment default to all flags false.
+#    Review these defaults carefully before transferring the configuration.
+
+# 5. Validate the final configuration
+npm exec -- frcli validate
+
+# 6. Generate Firestore rules
+npm exec -- frcli generate
+```
+
 ## 4. Commands
 
 ### `frcli init [-o rules.config.json]`
 
 Creates a template for `rules.config.json` in the current directory. The template contains placeholder collection names and schema names; it is **not** a working config until you replace them.
 
-### `frcli scan-zod [-p "**/*.ts"] [-o .zod-mapping.json]`
+### `frcli scan-zod [-p "**/*.{ts,tsx}"] [-o .zod-mapping.json]`
 
-Scans TypeScript files for exported variables with the `@AppSec` JSDoc tag. Writes the result as `.zod-mapping.json` in the current directory.
+Scans TypeScript and TSX files for exported variables with the `@AppSec` JSDoc tag. Writes the result as `.zod-mapping.json` in the current directory.
 
-- **Default pattern**: `**/*.ts` — relative to the current working directory.
+- **Default pattern**: `**/*.{ts,tsx}` — relative to the current working directory.
 - **Default output**: `.zod-mapping.json`.
 
 The pattern is matched against the include set of `tsconfig.json`. Files excluded there (e.g. `node_modules`) are ignored.
@@ -148,14 +180,17 @@ The pattern is matched against the include set of `tsconfig.json`. Files exclude
 **Examples:**
 
 ```powershell
-# All .ts files in the project root and subfolders, excluding node_modules
+# All .ts and .tsx files in the project root and subfolders, excluding node_modules
 npm exec -- frcli scan-zod
 
-# Only one subfolder
+# Only one subfolder, TypeScript only
 npm exec -- frcli scan-zod --pattern "validation/**/*.ts"
 
-# Different output path
-npm exec -- frcli scan-zod --pattern "**/*.ts" -o ./build/zod-mapping.json
+# Same subfolder, including TSX
+npm exec -- frcli scan-zod --pattern "validation/**/*.{ts,tsx}"
+
+# Different output path using the default pattern
+npm exec -- frcli scan-zod --pattern "**/*.{ts,tsx}" -o ./build/zod-mapping.json
 ```
 
 Narrow the pattern to the folder that actually contains your `@AppSec` schemas — this makes the scan faster and avoids picking up unrelated schemas.
@@ -571,39 +606,42 @@ npm exec -- frcli generate
 ### Option B — start from your existing code
 
 ```powershell
-# 1. Collect all @AppSec schemas
+# 1. Create a config template only if rules.config.json does not exist
+npm exec -- frcli init
+
+# 2. Collect all @AppSec schemas
 npm exec -- frcli scan-zod
 
-# 2. Discover your collection tree from doc()/collection() calls
+# 3. Discover your collection tree from doc()/collection() calls
 npm exec -- frcli discover
 
-# 3. Edit rules.config.json.suggested:
-#    - assign schemas per collection (discover lists them at the end)
+# 4. Review rules.config.json.suggested:
+#    - assign or verify schemas per collection (discover lists them at the end)
 #    - adjust allow flags
-#    - copy to rules.config.json when done
+#    - manually transfer the reviewed configuration into rules.config.json
 
-# 4. Validate
+# 5. Validate
 npm exec -- frcli validate
 
-# 5. Generate rules
+# 6. Generate rules
 npm exec -- frcli generate
 ```
 
 ### Review and roll out
 
 ```powershell
-# 4. Diff against your current rules file
+# 1. Diff against your current rules file
 Compare-Object (Get-Content firebase-rules/firestore.rules) (Get-Content firestore.rules)
 
-# 5. Go through all REQUIRES MANUAL blocks and adjust as needed
+# 2. Go through all REQUIRES MANUAL blocks and adjust as needed
 
-# 6. Check syntax against Firebase (no live deploy)
+# 3. Check syntax against Firebase (no live deploy)
 npm exec -- firebase deploy --only firestore:rules --dry-run
 
-# 7. Emulator test against real writes
+# 4. Emulator test against real writes
 npm exec -- firebase emulators:start --only firestore
 
-# 8. Only then go live
+# 5. Only then go live
 npm exec -- firebase deploy --only firestore:rules
 ```
 
@@ -672,8 +710,8 @@ npm clones git dependencies into `node_modules` and runs the `prepare` script. I
   ```json
   "scripts": { "prepare": "npm run build" }
   ```
-- Reinstall in the target project: `npm install --save-dev github:John-CFO/firestore-rules-generator-cli`
-- Or fall back to Option B in Section 3 (clone + `npm run build` + `npm link`).
+- Reinstall in the target project: `npm install --save-dev github:John-CFO/firestore-rules-cli`
+- Or fall back to _Local development_ in Section 3 (clone + `npm run build` + `npm link`).
 
 ### `npm exec could not determine executable to run` (when calling `firebase`)
 
@@ -710,9 +748,9 @@ Not an error. `validate` exits successfully but warns that the collection gets o
 
 Usually a pattern problem. Causes:
 
-- The `@AppSec` schemas live in a folder not covered by the pattern. Specify explicitly: `--pattern "validation/**/*.ts"`.
+- The `@AppSec` schemas live in a folder not covered by the pattern. Specify explicitly, for example `--pattern "validation/**/*.{ts,tsx}"` or, for `.ts` files only, `--pattern "validation/**/*.ts"`.
 - `tsconfig.json` excludes the folder.
-- The file is not a `.ts` file (`.tsx` is currently not matched).
+- The file extension is not covered by the pattern. The default is `**/*.{ts,tsx}`; if you narrowed the pattern to `**/*.ts`, `.tsx` files are skipped.
 
 ### `discover` finds fewer collections than expected
 
@@ -803,7 +841,7 @@ This validation is **manual and optional**. It is not part of `npm test`, not pa
 #### Prepare the CLI
 
 ```powershell
-cd C:\Path\to\firestore-rules-generator-cli
+cd C:\Path\to\firestore-rules-cli
 npm install
 npm run build
 ```
@@ -825,18 +863,18 @@ Pin each clone to the validated commit before running (see _Tested commits_ belo
 
 ```powershell
 cd C:\Path\to\chronocraft
-node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+node C:\Path\to\firestore-rules-cli\dist\cli.js discover
 
 cd C:\Path\to\vitaltrack
-node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+node C:\Path\to\firestore-rules-cli\dist\cli.js discover
 
 cd C:\Path\to\dueit
-node C:\Path\to\firestore-rules-generator-cli\dist\cli.js discover
+node C:\Path\to\firestore-rules-cli\dist\cli.js discover
 ```
 
 Each run writes `rules.config.json.suggested` into the project's working directory. Compare the resulting collection tree and warning list against the expected results below.
 
-If you have run `npm link` in the CLI repo and `npm link firestore-rules-cli` in each project (Section 3, Option B), you can use `npm exec -- frcli discover` instead of the `node ...` form.
+If you have run `npm link` in the CLI repo and `npm link firestore-rules-cli` in each project (Section 3, _Local development_), you can use `npm exec -- frcli discover` instead of the `node ...` form.
 
 #### Expected results
 
