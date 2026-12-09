@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@types/figures": "^3.0.3",
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.11",
     "eslint": "^8.51.0",
     "eslint-config-standard": "^17.0.0",
     "eslint-plugin-import": "^2.29.3",
