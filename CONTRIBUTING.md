@@ -51,4 +51,5 @@ We have a manual testing workflow to ensure the CLI handles real-world codebases
    - `docs/your-doc-change` for documentation updates
 2. Make your changes and commit them using descriptive messages.
 3. Fill out the Pull Request template completely.
-4. Ensure all automated tests pass.
+4. A GitHub Action will automatically run the test suite. Your PR cannot be merged until these checks are green.
+5. Ensure all automated tests pass.
