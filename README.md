@@ -21,10 +21,11 @@ The CLI does not replace Cloud Functions. It produces a starting point that forc
 10. [Workflow](#10-workflow)
 11. [Important notes before deploying](#11-important-notes-before-deploying)
 12. [Troubleshooting](#12-troubleshooting)
-13. [Testing](#13-testing)
-14. [.gitignore](#14-gitignore)
-15. [Project tree](#15-project-tree)
-16. [License](#16-license)
+13. [Feedback & Bug Reports](#13-feedback--bug-reports)
+14. [Testing](#14-testing)
+15. [.gitignore](#15-gitignore)
+16. [Project tree](#16-project-tree)
+17. [License](#17-license)
 
 ---
 
@@ -804,7 +805,20 @@ If an emulator test fails because an "unexpected field" succeeded, add a `keys()
 
 ---
 
-## 13. Testing
+## 13. Feedback & Bug Reports
+
+If you are using `frcli` in a real-world project, I would love to hear about it! Your feedback helps shape the future development of this CLI.
+
+Please [open an issue](https://github.com/John-CFO/firestore-rules-cli/issues/new) and share:
+
+- **Project type** (e.g., React Native, Web App, Backend, Cloud Functions)
+- **Firebase version**
+- **What worked well** (which structures did it discover perfectly?)
+- **What didn't work** (which dynamic paths or factories did it miss?)
+
+---
+
+## 14. Testing
 
 Two layers of testing exist. The first is portable and runs in CI; the second is optional and runs against external reference projects.
 
@@ -945,7 +959,7 @@ The reference projects are maintained independently and may change or be removed
 
 No guarantee is made that the reference projects remain available indefinitely.
 
-## 14. .gitignore
+## 15. .gitignore
 
 The following artifacts are generated and do not belong in the target project's repository:
 
@@ -961,7 +975,7 @@ rules.config.json.suggested
 
 ---
 
-## 15. Project tree
+## 16. Project tree
 
 ```
 firestore-rules-cli/
@@ -990,6 +1004,6 @@ firestore-rules-cli/
 
 ---
 
-## 16. License
+## 17. License
 
 MIT.
