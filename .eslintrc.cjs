@@ -1,28 +1,28 @@
 module.exports = {
-  ignorePatterns: ["dist/", "node_modules/"],
   root: true,
+
+  ignorePatterns: ["dist/", "node_modules/", "tests/fixtures/"],
+
   env: {
     node: true,
     es2020: true,
   },
+
+  parser: "@typescript-eslint/parser",
+
   parserOptions: {
     ecmaVersion: 2020,
     sourceType: "module",
   },
-  extends: ["standard"],
-  plugins: ["import", "node", "promise"],
+
+  plugins: ["@typescript-eslint"],
+
+  extends: ["eslint:recommended", "plugin:@typescript-eslint/recommended"],
+
   rules: {
     "no-console": "off",
-    quotes: ["error", "single"],
+    "@typescript-eslint/no-var-requires": "off",
+    "no-unused-vars": "off",
+    "@typescript-eslint/no-unused-vars": "error",
   },
-  overrides: [
-    {
-      files: [".eslintrc.cjs"],
-      rules: {
-        "comma-dangle": "off",
-        quotes: "off",
-        semi: "off",
-      },
-    },
-  ],
 };
