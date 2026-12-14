@@ -5,26 +5,57 @@ const path = require("path");
 const chalk = require("chalk");
 const figures = require("figures");
 const { discoverStructure } = require("../core/structureDiscovery");
+import type { DiscoveredCollection } from "../core/structureDiscovery";
+
+interface SchemaField {
+  type?: string;
+  required?: boolean;
+  ref?: string;
+  fields?: Record<string, SchemaField>;
+  enum?: string[];
+  min?: number;
+  max?: number;
+  regex?: string;
+  inList?: string[];
+  nullable?: boolean;
+  hasComplexCheck?: boolean;
+  complexCheckWarning?: string;
+}
+
+interface SchemaDefinition {
+  collection?: string;
+  sourceFile?: string;
+  fields?: Record<string, SchemaField>;
+  requiresManual?: Record<string, SchemaField>;
+  rootField?: SchemaField;
+}
 
 export interface DiscoverOpts {
   pattern?: string;
   out?: string;
 }
 
-interface SchemaMapping {
-  [schemaName: string]: {
-    collection?: string;
-    sourceFile?: string;
-    fields?: Record<string, any>;
-    requiresManual?: Record<string, any>;
-  };
-}
+type SchemaMapping = Record<string, SchemaDefinition>;
 
 interface AssignmentReport {
   autoAssigned: Array<{ path: string; schema: string }>;
   needsManual: Array<{ path: string }>;
   dynamicCollections: Array<{ path: string }>;
   staticDocPaths: Array<{ path: string }>;
+}
+
+interface ConfigNode {
+  path: string;
+  ownerField?: string;
+  schema?: string;
+  allow?: {
+    read?: boolean;
+    list?: boolean;
+    create?: boolean;
+    update?: boolean;
+    delete?: boolean;
+  };
+  subcollections?: ConfigNode[];
 }
 
 function loadMapping(): SchemaMapping {
@@ -60,13 +91,13 @@ function isDynamicPlaceholder(segment: string): boolean {
 }
 
 function toConfigNode(
-  node: any,
+  node: DiscoveredCollection,
   isRoot: boolean,
   mapping: SchemaMapping,
   report: AssignmentReport,
   inheritedDynamicContext = false,
   parentPath: string[] = [],
-): any {
+): ConfigNode {
   const parts = node.path.split("/");
 
   if (parts.length !== 2) {
@@ -86,7 +117,7 @@ function toConfigNode(
   const fullPathSegments = [...parentPath, collectionName, docSegment];
   const fullPath = fullPathSegments.join("/");
 
-  const config: any = { path: node.path };
+  const config: ConfigNode = { path: node.path };
 
   if (isRoot && hasDynamicDoc) {
     config.ownerField = detectOwnerField(docVar);
@@ -132,7 +163,7 @@ function toConfigNode(
         };
 
   if (node.children.length > 0) {
-    config.subcollections = node.children.map((c: any) =>
+    config.subcollections = node.children.map((c) =>
       toConfigNode(
         c,
         false,
@@ -277,7 +308,7 @@ async function discoverCommand(opts: DiscoverOpts) {
   };
 
   const config = {
-    collections: result.collections.map((node: unknown) =>
+    collections: result.collections.map((node: DiscoveredCollection) =>
       toConfigNode(node, true, mapping, report),
     ),
   };
