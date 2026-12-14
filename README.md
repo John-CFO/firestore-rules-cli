@@ -64,7 +64,7 @@ All generated comments are ASCII so they remain readable in any console and any 
 
 ## 3. Installation
 
-Prerequisite: Node.js 20+, a project with `tsconfig.json`.
+Prerequisite: Node.js >=22.12.0, a project with `tsconfig.json`.
 
 `frcli` is distributed via npm. Install it as a devDependency in your target project:
 
@@ -822,6 +822,28 @@ Please [open an issue](https://github.com/John-CFO/firestore-rules-cli/issues/ne
 
 Two layers of testing exist. The first is portable and runs in CI; the second is optional and runs against external reference projects.
 
+### Contributor checks
+
+Run these checks before submitting changes:
+
+```powershell
+npm ci
+npm run build
+npm run lint
+npm test
+npm audit --audit-level=moderate
+```
+
+- `npm ci`: Install dependencies from the lockfile.
+- `npm run build`: Check TypeScript compilation.
+- `npm run lint`: Run ESLint.
+- `npm test`: Execute the test suite.
+- `npm audit --audit-level=moderate`: Check dependencies for known vulnerabilities of moderate or higher severity.
+
+### CI checks
+
+The CI pipeline runs `npm run build` for TypeScript compilation, `npm run lint` for ESLint, `npm test` for the automated tests, and `npm audit --audit-level=moderate` for the dependency vulnerability audit. The dependency audit checks dependencies for known vulnerabilities of moderate or higher severity; it does not guarantee complete application security.
+
 ### Automated tests
 
 ```powershell
@@ -847,7 +869,7 @@ This validation is **manual and optional**. It is not part of `npm test`, not pa
 
 #### Prerequisites
 
-- Node.js 20+ and npm
+- Node.js >=22.12.0 and npm
 - A local clone of this repository, built (`npm run build`)
 - A local clone of each reference project at the commit listed below
 - PowerShell (commands below are Windows-specific; adapt for other shells)
