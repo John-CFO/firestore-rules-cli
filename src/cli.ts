@@ -13,13 +13,15 @@ const { discoverCommand: _discoverCommand } = require("./commands/discover");
 const program = new Command();
 program.name("frcli").version("1.0.0").description("Firestore Rules CLI");
 
+type CommandAction = (...args: unknown[]) => unknown | Promise<unknown>;
+
 // Wrapper for consistent output + error handling
 function wrapAction(
-  action: (...args: any[]) => Promise<any>,
+  action: CommandAction,
   successMsg?: string,
   extraInfo?: string[],
 ) {
-  return async (...args: any[]) => {
+  return async (...args: unknown[]) => {
     try {
       const result = await action(...args);
       if (successMsg) {
@@ -31,8 +33,9 @@ function wrapAction(
         );
       }
       return result;
-    } catch (err: any) {
-      console.error(chalk.red(`${figures.cross} Error:`), err.message || err);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red(`${figures.cross} Error:`), message);
       process.exit(1);
     }
   };
