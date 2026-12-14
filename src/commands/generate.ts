@@ -22,9 +22,30 @@ type SchemaDef = {
   fields?: Record<string, SchemaField>;
   rootField?: SchemaField;
   targetField?: string;
+  requiresManual?: Record<string, SchemaField>;
+  strict?: boolean;
   createMode?: "strict" | "partial" | "replace" | "none";
   updateMode?: "strict" | "partial" | "replace" | "none";
 };
+
+type CollectionConfig = {
+  path: string;
+  schema?: string;
+  ownerField?: string;
+  allow?: {
+    read?: boolean;
+    list?: boolean;
+    create?: boolean;
+    update?: boolean;
+    delete?: boolean;
+  };
+  subcollections?: CollectionConfig[];
+};
+
+type GenerateConfig = {
+  collections: CollectionConfig[];
+};
+
 type SchemaMapping = Record<string, SchemaDef>;
 
 // --- Imports ---
@@ -95,8 +116,8 @@ async function generateCommand(options: GenerateOpts) {
   console.log(
     chalk.blue(`${figures.info} Starting Firestore rules generation...`),
   );
-  const cfg = readJSONGen(options.config);
-  const mapping = readJSONGen(options.mapping);
+  const cfg: GenerateConfig = readJSONGen(options.config);
+  const mapping: SchemaMapping = readJSONGen(options.mapping);
 
   if (!cfg || !Array.isArray(cfg.collections) || cfg.collections.length === 0) {
     throw new Error("No collections defined in config or invalid format.");
@@ -110,19 +131,17 @@ async function generateCommand(options: GenerateOpts) {
   }> = [];
 
   for (const [schemaName, schemaDef] of Object.entries(mapping)) {
-    const def = schemaDef as SchemaDef & {
-      requiresManual?: Record<string, any>;
-    };
+    const def = schemaDef;
     if (!def.requiresManual) continue;
 
     // Primitive-root schema with an explicit targetField is no longer
     // manual: processCollection() will generate a real validator for it.
     // Drop the stale "<root>" entry so the user does not see
     // "requires manual" next to auto-generated validation.
-    let requiresManual = def.requiresManual;
+    const requiresManual = { ...def.requiresManual };
+
     if (def.targetField && requiresManual["<root>"]) {
-      const { ["<root>"]: _removed, ...rest } = requiresManual;
-      requiresManual = rest;
+      delete requiresManual["<root>"];
     }
     if (Object.keys(requiresManual).length === 0) continue;
 
@@ -134,7 +153,7 @@ async function generateCommand(options: GenerateOpts) {
 
     for (const [fieldPath, field] of Object.entries(requiresManual)) {
       const warning =
-        (field as any).complexCheckWarning || "Complex validation detected";
+        field.complexCheckWarning || "Complex validation detected";
       allManualChecks.push({
         schema: schemaName,
         field: fieldPath,
@@ -171,7 +190,7 @@ async function generateCommand(options: GenerateOpts) {
   // render manual blocks
   function renderManualBlock(
     schemaName: string,
-    schemaDef: any,
+    schemaDef: SchemaDef,
     fields: Record<string, SchemaField>,
     ownerVar: string | undefined,
     pad: string,
@@ -206,8 +225,7 @@ async function generateCommand(options: GenerateOpts) {
     }
 
     for (const key of manualKeys) {
-      const warn =
-        (manual[key] as any).complexCheckWarning || "Complex validation";
+      const warn = manual[key].complexCheckWarning || "Complex validation";
       out.push(`${pad}// - ${key}: ${warn}`);
     }
 
@@ -228,7 +246,7 @@ async function generateCommand(options: GenerateOpts) {
   }
 
   // process collection
-  function processCollection(col: any, indent = 4) {
+  function processCollection(col: CollectionConfig, indent = 4) {
     const pad = " ".repeat(indent);
 
     const depth = (indent - 4) / 2;
@@ -241,10 +259,10 @@ async function generateCommand(options: GenerateOpts) {
 
     lines.push(`${pad}match /${col.path} {`);
 
-    let allValidators: string[] = [];
+    const allValidators: string[] = [];
 
     if (col.schema && mapping[col.schema]) {
-      const schemaConfig = mapping[col.schema] as any;
+      const schemaConfig = mapping[col.schema];
 
       const warnings: string[] = [];
       let flatFields: Record<string, SchemaField>;
@@ -307,8 +325,10 @@ async function generateCommand(options: GenerateOpts) {
         schemaConfig.requiresManual &&
         schemaConfig.requiresManual["<root>"]
       ) {
-        const { ["<root>"]: _removed, ...rest } = schemaConfig.requiresManual;
-        renderConfig = { ...schemaConfig, requiresManual: rest };
+        const requiresManual = { ...schemaConfig.requiresManual };
+        delete requiresManual["<root>"];
+
+        renderConfig = { ...schemaConfig, requiresManual };
       }
 
       // Manual-block goes above the allow rules

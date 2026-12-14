@@ -9,6 +9,12 @@ export interface ValidateOpts {
   mapping?: string;
 }
 
+interface ConfigCollection {
+  path: string;
+  schema?: string;
+  subcollections?: ConfigCollection[];
+}
+
 // --- Validate Command Function ---
 function validateCommand(opts: ValidateOpts) {
   const configFile = opts.config || "rules.config.json";
@@ -32,7 +38,7 @@ function validateCommand(opts: ValidateOpts) {
   // Walk the config tree and collect all schema references that do not exist
   // in the mapping. Reports the full path for each failure so the user knows
   // exactly which subcollection is broken.
-  function checkCollection(col: any, prefix: string = "") {
+  function checkCollection(col: ConfigCollection, prefix: string = "") {
     const fullPath = prefix ? `${prefix}/${col.path}` : col.path;
 
     if (col.schema && !mapping[col.schema]) {
@@ -70,7 +76,7 @@ function validateCommand(opts: ValidateOpts) {
   // Warn (but do not fail) for collections without a schema. This is valid
   // when the actual validation runs in a Cloud Function — the collection
   // still needs allow rules, but no field checks.
-  function warnMissingSchema(col: any, prefix: string = "") {
+  function warnMissingSchema(col: ConfigCollection, prefix: string = "") {
     const fullPath = prefix ? `${prefix}/${col.path}` : col.path;
     if (!col.schema) {
       console.warn(

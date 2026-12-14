@@ -1,6 +1,11 @@
 // src/core/structureDiscovery.ts
 
+import { Node } from "ts-morph";
+
+import type { CallExpression, Expression, SourceFile } from "ts-morph";
+
 const { Project, SyntaxKind } = require("ts-morph");
+
 export interface DiscoveredCollection {
   path: string; // e.g. "Users/{uid}"
   children: DiscoveredCollection[];
@@ -45,26 +50,27 @@ function pathKey(path: string[]): string {
 }
 
 // Unwrap `x as T`, `<T>x`, `x!`, `(x)`, `x satisfies T`
-function unwrapArg(node: any): any {
-  const unwrapKinds = [
-    SyntaxKind.AsExpression,
-    SyntaxKind.TypeAssertionExpression,
-    SyntaxKind.NonNullExpression,
-    SyntaxKind.ParenthesizedExpression,
-    SyntaxKind.SatisfiesExpression,
-  ];
+function unwrapArg(node: Expression): Expression {
   let current = node;
-  while (unwrapKinds.includes(current.getKind())) {
+
+  while (
+    Node.isAsExpression(current) ||
+    Node.isTypeAssertion(current) ||
+    Node.isNonNullExpression(current) ||
+    Node.isParenthesizedExpression(current) ||
+    Node.isSatisfiesExpression(current)
+  ) {
     current = current.getExpression();
   }
+
   return current;
 }
 
 function resolveReference(
-  node: any,
-  substitutions = new Map<string, any>(),
+  node: Expression,
+  substitutions = new Map<string, Expression>(),
   depth = 0,
-): { expression: any; substitutions: Map<string, any> } {
+): { expression: Expression; substitutions: Map<string, Expression> } {
   const expression = unwrapArg(node);
 
   if (depth > 10) {
@@ -75,7 +81,11 @@ function resolveReference(
   if (expression.getKind() === SyntaxKind.Identifier) {
     const declaration = expression.getSymbol()?.getValueDeclaration();
 
-    if (declaration?.getInitializer) {
+    if (
+      declaration &&
+      "getInitializer" in declaration &&
+      typeof declaration.getInitializer === "function"
+    ) {
       const initializer = declaration.getInitializer();
 
       if (initializer) {
@@ -87,22 +97,22 @@ function resolveReference(
   }
 
   // Resolve function calls through their return statement
-  if (expression.getKind() === SyntaxKind.CallExpression) {
+  if (Node.isCallExpression(expression)) {
     const callee = expression.getExpression();
     const declaration = callee.getSymbol()?.getValueDeclaration();
 
-    if (declaration?.getKind() !== SyntaxKind.FunctionDeclaration) {
+    if (!Node.isFunctionDeclaration(declaration)) {
       return { expression, substitutions };
     }
 
     const body = declaration.getBody();
-    if (!body) return { expression, substitutions };
+    if (!body || !Node.isBlock(body)) {
+      return { expression, substitutions };
+    }
 
     const returnStatements = body
       .getStatements()
-      .filter(
-        (statement: any) => statement.getKind() === SyntaxKind.ReturnStatement,
-      );
+      .filter(Node.isReturnStatement);
 
     if (returnStatements.length !== 1) {
       return { expression, substitutions };
@@ -114,12 +124,14 @@ function resolveReference(
     }
 
     const parameters = declaration.getParameters();
-    const argumentsList = expression.getArguments();
+    const argumentsList = expression.getArguments() as Expression[];
     const resolvedSubstitutions = new Map(substitutions);
 
-    parameters.forEach((parameter: any, index: number) => {
-      if (argumentsList[index]) {
-        resolvedSubstitutions.set(parameter.getName(), argumentsList[index]);
+    parameters.forEach((parameter, index) => {
+      const argument = argumentsList[index];
+
+      if (argument) {
+        resolvedSubstitutions.set(parameter.getName(), argument);
       }
     });
 
@@ -138,9 +150,9 @@ const MAX_SUBSTITUTION_DEPTH = 10;
  * it is bound to at the call site).
  */
 function resolveArgumentSubstitution(
-  arg: any,
-  substitutions: Map<string, any>,
-): any {
+  arg: Expression,
+  substitutions: Map<string, Expression>,
+): Expression {
   let current = unwrapArg(arg);
   const visited = new Set<string>();
   let depth = 0;
@@ -152,7 +164,9 @@ function resolveArgumentSubstitution(
     if (!substitutions.has(name)) break;
     visited.add(name);
 
-    current = unwrapArg(substitutions.get(name));
+    const replacement = substitutions.get(name);
+    if (!replacement) break;
+    current = unwrapArg(replacement);
     depth++;
   }
 
@@ -160,11 +174,11 @@ function resolveArgumentSubstitution(
 }
 
 function extractSegments(
-  args: any[],
-  sf: any,
-  call: any,
+  args: Expression[],
+  sf: SourceFile,
+  call: CallExpression,
   warnings: string[],
-  substitutions = new Map<string, any>(),
+  substitutions = new Map<string, Expression>(),
 ): string[] | null {
   const segments: string[] = [];
 
@@ -174,9 +188,9 @@ function extractSegments(
     const reference = resolved.expression;
 
     if (
-      reference.getKind() !== SyntaxKind.CallExpression ||
+      !Node.isCallExpression(reference) ||
       !["collection", "doc"].includes(
-        reference.getExpression().getText().split(".").pop(),
+        reference.getExpression().getText().split(".").pop() || "",
       )
     ) {
       warnings.push(
@@ -187,7 +201,7 @@ function extractSegments(
     }
 
     return extractSegments(
-      reference.getArguments(),
+      reference.getArguments() as Expression[],
       sf,
       call,
       warnings,
@@ -199,8 +213,8 @@ function extractSegments(
     const arg = resolveArgumentSubstitution(args[i], substitutions);
     const kind = arg.getKind();
     if (
-      kind === SyntaxKind.StringLiteral ||
-      kind === SyntaxKind.NoSubstitutionTemplateLiteral
+      Node.isStringLiteral(arg) ||
+      Node.isNoSubstitutionTemplateLiteral(arg)
     ) {
       const literal = arg.getLiteralText();
 
@@ -377,7 +391,7 @@ export function discoverStructure(
 
   const sourceFiles = project
     .getSourceFiles(pattern)
-    .filter((sf: any) => !isInsideNodeModules(sf.getFilePath()));
+    .filter((sf: SourceFile) => !isInsideNodeModules(sf.getFilePath()));
 
   let index = 0;
 
