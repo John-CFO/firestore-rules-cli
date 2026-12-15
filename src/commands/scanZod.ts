@@ -42,7 +42,7 @@ async function scanZodCommand(options: { pattern?: string; out?: string }) {
     chalk.green(`${figures.tick} Found ${schemas.length} Zod schemas`),
   );
 
-  const output: Record<string, any> = {};
+  const output: Record<string, unknown> = {};
   let totalManualChecks = 0;
   const manualCheckDetails: Array<{
     schema: string;
@@ -102,7 +102,8 @@ async function scanZodCommand(options: { pattern?: string; out?: string }) {
 
       for (const [fieldPath, field] of Object.entries(schema.requiresManual)) {
         const warning =
-          (field as any).complexCheckWarning || "Complex validation detected";
+          (field as { complexCheckWarning?: string }).complexCheckWarning ||
+          "Complex validation detected";
         manualCheckDetails.push({
           schema: schema.name,
           field: fieldPath,
@@ -130,11 +131,11 @@ async function scanZodCommand(options: { pattern?: string; out?: string }) {
   if (fs.existsSync(outFile)) {
     try {
       JSON.parse(fs.readFileSync(outFile, "utf-8"));
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("");
       console.error(
         chalk.red(
-          `${figures.warning} Cannot read existing ${path.basename(outFile)}: ${err.message}`,
+          `${figures.warning} Cannot read existing ${path.basename(outFile)}:  ${err instanceof Error ? err.message : String(err)}`,
         ),
       );
       console.error(

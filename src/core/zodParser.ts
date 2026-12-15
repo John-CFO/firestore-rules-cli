@@ -1,6 +1,10 @@
 //src/core/zodParser.ts
-
-const { Project, SyntaxKind } = require("ts-morph");
+import {
+  Node,
+  Project,
+  type CallExpression,
+  type ObjectLiteralExpression,
+} from "ts-morph";
 
 // interface and  types
 interface ParsedField {
@@ -18,7 +22,7 @@ interface ParsedField {
   complexCheckWarning?: string;
 }
 
-type TsMorphNode = any;
+type TsMorphNode = Node;
 
 interface ParsedSchema {
   name: string;
@@ -55,48 +59,53 @@ function escapeKey(key: string): string {
 }
 
 // function to collect Zod calls
-function collectZodCalls(node: TsMorphNode) {
-  const calls: { rawName: string; args: any[]; node: TsMorphNode }[] = [];
-  let current = node;
+function collectZodCalls(node: Node) {
+  const calls: {
+    rawName: string;
+    args: Node[];
+    node: Node;
+  }[] = [];
+
+  let current: Node | undefined = node;
 
   while (current) {
-    const kind = current.getKind?.();
-    if (!kind) break;
+    if (Node.isCallExpression(current)) {
+      const expression = current.getExpression();
 
-    if (kind === SyntaxKind.CallExpression) {
-      const callExpr = current;
-      const expression = callExpr.getExpression();
-      const expressionKind = expression.getKind?.();
+      if (Node.isPropertyAccessExpression(expression)) {
+        calls.unshift({
+          rawName: expression.getName(),
+          args: current.getArguments(),
+          node: current,
+        });
 
-      if (expressionKind === SyntaxKind.PropertyAccessExpression) {
-        // Example: z.string().min(1) -> expression is "z.string().min"
-        const name = expression.getName();
-        const args = callExpr.getArguments();
-
-        calls.unshift({ rawName: name, args: args, node: callExpr });
-
-        // Go to earlier Expression
         current = expression.getExpression();
-      } else if (expressionKind === SyntaxKind.Identifier) {
-        // Example: z.object() -> expression is "z"
-        const name = expression.getText();
-        const args = callExpr.getArguments();
+      } else if (Node.isIdentifier(expression)) {
+        calls.unshift({
+          rawName: expression.getText(),
+          args: current.getArguments(),
+          node: current,
+        });
 
-        calls.unshift({ rawName: name, args: args, node: callExpr });
         break;
       } else {
         break;
       }
-    } else if (kind === SyntaxKind.PropertyAccessExpression) {
-      // Example: .optional without brackets
-      const name = current.getName();
+    } else if (Node.isPropertyAccessExpression(current)) {
+      calls.unshift({
+        rawName: current.getName(),
+        args: [],
+        node: current,
+      });
 
-      calls.unshift({ rawName: name, args: [], node: current });
       current = current.getExpression();
-    } else if (kind === SyntaxKind.Identifier) {
-      const name = current.getText();
+    } else if (Node.isIdentifier(current)) {
+      calls.unshift({
+        rawName: current.getText(),
+        args: [],
+        node: current,
+      });
 
-      calls.unshift({ rawName: name, args: [], node: current });
       break;
     } else {
       break;
@@ -115,12 +124,8 @@ function parsePropertyInitializer(expr: TsMorphNode): ParsedField | null {
 
   // Unwrap arrow functions and function expressions:
   // `() => z.object({...})` and `function () { return z.object({...}); }`
-  if (kindName === "ArrowFunction" || kindName === "FunctionExpression") {
-    const body = expr.getBody?.();
-    if (body) {
-      return parsePropertyInitializer(body);
-    }
-    return null;
+  if (Node.isArrowFunction(expr) || Node.isFunctionExpression(expr)) {
+    return parsePropertyInitializer(expr.getBody());
   }
 
   // collect Zod calls in the chain
@@ -172,7 +177,9 @@ function parsePropertyInitializer(expr: TsMorphNode): ParsedField | null {
       if (methodName === "optional" || methodName === "nullable") {
         field.required = false;
       } else if (methodName === "default") {
+        // Default values are not represented in the generated Firestore rules.
       } else if (methodName === "strict" || methodName === "partial") {
+        // These methods cannot be evaluated on an external schema reference.
       } else {
         field.hasComplexCheck = true;
         field.complexCheckWarning = `Unknown method in reference chain: ${methodName}()`;
@@ -284,6 +291,15 @@ function parsePropertyInitializer(expr: TsMorphNode): ParsedField | null {
   let field: ParsedField;
 
   const callExpr = calls[baseTypeIndex].node;
+
+  if (!Node.isCallExpression(callExpr)) {
+    return {
+      type: "unknown",
+      required: true,
+      hasComplexCheck: true,
+      complexCheckWarning: `Could not parse Zod type: ${baseType}`,
+    };
+  }
 
   switch (baseType) {
     case "string":
@@ -410,8 +426,7 @@ function parsePropertyInitializer(expr: TsMorphNode): ParsedField | null {
         break;
 
       case "int":
-        if (field.type === "number") {
-        }
+        // Integer validation is currently not translated.
         break;
 
       default:
@@ -426,12 +441,12 @@ function parsePropertyInitializer(expr: TsMorphNode): ParsedField | null {
 }
 
 // Helper function to parse Zod object with chained methods
-function parseZodObject(callExpr: TsMorphNode): ParsedField {
+function parseZodObject(callExpr: CallExpression): ParsedField {
   const field: ParsedField = { type: "object", required: true, fields: {} };
 
   // Get object literal argument
   const args = callExpr.getArguments();
-  if (args.length > 0 && args[0].getKindName() === "ObjectLiteralExpression") {
+  if (args.length > 0 && Node.isObjectLiteralExpression(args[0])) {
     field.fields = parseObjectLiteral(args[0]);
   }
 
@@ -454,7 +469,7 @@ function parseZodBoolean(): ParsedField {
 }
 
 // Helper function to parse Zod array
-function parseZodArray(callExpr: TsMorphNode): ParsedField {
+function parseZodArray(callExpr: CallExpression): ParsedField {
   const field: ParsedField = { type: "array", required: true };
 
   // Get element type argument
@@ -473,11 +488,11 @@ function parseZodArray(callExpr: TsMorphNode): ParsedField {
 }
 
 // Helper function to parse Zod enum
-function parseZodEnum(callExpr: TsMorphNode): ParsedField {
+function parseZodEnum(callExpr: CallExpression): ParsedField {
   const field: ParsedField = { type: "string", required: true };
 
   const args = callExpr.getArguments();
-  if (args.length > 0 && args[0].getKindName() === "ArrayLiteralExpression") {
+  if (args.length > 0 && Node.isArrayLiteralExpression(args[0])) {
     const arrayExpr = args[0];
     const elements = arrayExpr.getElements();
     const enumValues: string[] = [];
@@ -501,20 +516,14 @@ function parseZodAny(): ParsedField {
 
 // function to parse Zod object literal
 function parseObjectLiteral(
-  objLiteral: TsMorphNode,
+  objLiteral: ObjectLiteralExpression,
 ): Record<string, ParsedField> {
   const result: Record<string, ParsedField> = {};
 
-  if (!objLiteral || objLiteral.getKindName() !== "ObjectLiteralExpression") {
-    return result;
-  }
-
-  const props = objLiteral.getProperties?.() || [];
+  const props = objLiteral.getProperties();
 
   for (const p of props) {
-    const kindName = p.getKindName();
-
-    if (kindName !== "PropertyAssignment") {
+    if (!Node.isPropertyAssignment(p)) {
       continue;
     }
 
@@ -526,7 +535,7 @@ function parseObjectLiteral(
         // delete quotation marks if present
         key = key.replace(/^['"`]|['"`]$/g, "");
       }
-    } catch (e: any) {
+    } catch {
       continue;
     }
 
@@ -630,11 +639,14 @@ function parseRawZod(raw: string): ParsedRootResult {
     // erhalten — inkl. type, min, max, regex, enum, nullable,
     // hasComplexCheck, complexCheckWarning.
     return { kind: "primitive", field: result };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+
     console.error(
-      `\n⚠ Failed to parse schema (${raw.slice(0, 60)}...): ${error.message}`,
+      `\n⚠ Failed to parse schema (${raw.slice(0, 60)}...): ${message}`,
     );
-    return { kind: "failed", error: error.message, failed: true };
+
+    return { kind: "failed", error: message, failed: true };
   }
 }
 
@@ -649,7 +661,7 @@ function extractSchemas(
 
   const sourceFiles = project
     .getSourceFiles(pattern)
-    .filter((sf: any) => !sf.getFilePath().includes("/node_modules/"));
+    .filter((sf) => !sf.getFilePath().includes("/node_modules/"));
   let index = 0;
 
   for (const sf of sourceFiles) {
@@ -660,15 +672,13 @@ function extractSchemas(
       if (!stmt.hasExportKeyword()) continue;
 
       const jsDocs = stmt.getJsDocs();
-      const allTags = jsDocs.flatMap((d: TsMorphNode) => d.getTags?.() || []);
+      const allTags = jsDocs.flatMap((d) => d.getTags?.() || []);
 
-      const hasAppSec = allTags.some(
-        (t: TsMorphNode) => t.getTagName?.() === "AppSec",
-      );
+      const hasAppSec = allTags.some((t) => t.getTagName?.() === "AppSec");
       if (!hasAppSec) continue;
 
       const collectionTag = allTags.find(
-        (t: TsMorphNode) => t.getTagName?.() === "Collection",
+        (t) => t.getTagName?.() === "Collection",
       );
       const collection = collectionTag?.getCommentText?.()?.trim();
 
@@ -676,7 +686,7 @@ function extractSchemas(
       // Firestore document field. Only the developer can supply this;
       // the CLI never infers it from application code.
       const firestoreFieldTags = allTags.filter(
-        (t: TsMorphNode) => t.getTagName?.() === "FirestoreField",
+        (t) => t.getTagName?.() === "FirestoreField",
       );
       let targetField: string | undefined;
       if (firestoreFieldTags.length === 1) {
@@ -712,10 +722,10 @@ function extractSchemas(
         // generate requiresManual report
         const requiresManual: Record<string, ParsedField> = {};
 
-        function checkFields(
+        const checkFields = (
           fieldsToCheck: Record<string, ParsedField>,
           path: string[] = [],
-        ) {
+        ): void => {
           for (const [key, field] of Object.entries(fieldsToCheck)) {
             const fullPath = [...path, key].join(".");
 
@@ -733,7 +743,7 @@ function extractSchemas(
               checkFields(field.fields, objectPath);
             }
           }
-        }
+        };
 
         if (parsed.kind === "object") {
           fields = parsed.fields;

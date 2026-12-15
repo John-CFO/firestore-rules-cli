@@ -5,7 +5,13 @@ const fs = require("fs");
 const path = require("path");
 
 // typing
-export type JSONValue = any;
+export type JSONValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JSONValue[]
+  | { [key: string]: JSONValue };
 
 // --- Functions ---
 
@@ -17,8 +23,9 @@ function readJSONGen(filePath: string): JSONValue {
   }
   try {
     return JSON.parse(fs.readFileSync(full, "utf8"));
-  } catch (e: any) {
-    throw new Error(`Invalid JSON in ${full}: ${e.message}`);
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : String(e);
+    throw new Error(`Invalid JSON in ${full}: ${message}`);
   }
 }
 
