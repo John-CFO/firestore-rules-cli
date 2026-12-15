@@ -1,6 +1,6 @@
 const { spawnSync } = require("node:child_process");
 
-const ACCEPTED_ADVISORIES = new Set(["GHSA-c6wh-w8c3-cv3g"]);
+const ACCEPTED_ADVISORIES = new Set(["GHSA-C6WH-W8C3-CV3G"]);
 
 const SEVERITY_LEVELS = {
   low: 1,
@@ -9,10 +9,15 @@ const SEVERITY_LEVELS = {
   critical: 4,
 };
 
-const result = spawnSync("npm", ["audit", "--json"], {
-  encoding: "utf8",
-  maxBuffer: 10 * 1024 * 1024,
-});
+const result = spawnSync(
+  process.platform === "win32" ? "npm.cmd" : "npm",
+  ["audit", "--json"],
+  {
+    encoding: "utf8",
+    maxBuffer: 10 * 1024 * 1024,
+    shell: process.platform === "win32",
+  },
+);
 
 if (result.error) {
   console.error("Failed to execute npm audit:", result.error.message);
@@ -34,11 +39,10 @@ if (!report.vulnerabilities || !report.metadata?.vulnerabilities) {
   process.exit(1);
 }
 
-const vulnerabilities = Object.values(report.vulnerabilities);
 const accepted = new Set();
 const rejected = [];
 
-for (const vulnerability of vulnerabilities) {
+for (const vulnerability of Object.values(report.vulnerabilities)) {
   const severity = vulnerability.severity;
   const level = SEVERITY_LEVELS[severity];
 
@@ -51,14 +55,11 @@ for (const vulnerability of vulnerabilities) {
     continue;
   }
 
+  // String entries represent dependency paths to another
+  // vulnerability, not separate security advisories.
   const advisories = vulnerability.via.filter(
     (entry) => typeof entry === "object" && entry !== null,
   );
-
-  if (advisories.length === 0) {
-    rejected.push(`${vulnerability.name}: no directly identifiable advisory`);
-    continue;
-  }
 
   for (const advisory of advisories) {
     const match = advisory.url?.match(/GHSA-[a-z0-9-]+/i);
