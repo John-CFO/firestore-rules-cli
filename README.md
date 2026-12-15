@@ -844,6 +844,17 @@ npm audit --audit-level=moderate
 
 The CI pipeline runs `npm run build` for TypeScript compilation, `npm run lint` for ESLint, `npm test` for the automated tests, and `npm audit --audit-level=moderate` for the dependency vulnerability audit. The dependency audit checks dependencies for known vulnerabilities of moderate or higher severity; it does not guarantee complete application security.
 
+### Known security advisories
+
+The current dependency audit reports a moderate-severity advisory
+affecting the transitive `glob` dependency in the ESLint toolchain.
+
+This vulnerability has been assessed and temporarily accepted based on
+the currently observed project configuration.
+
+See [DEPENDABOT_SECURITY.md](DEPENDABOT_SECURITY.md) for the full
+assessment, mitigation measures and reassessment criteria.
+
 ### Automated tests
 
 ```powershell
